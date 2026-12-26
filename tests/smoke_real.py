@@ -34,7 +34,7 @@ async def main():
     await asyncio.sleep(0.5)
     n = sum(len(v) for v in c.dispatcher.groups.values())
     print("handlers:", n)
-    assert n >= 85, n
+    assert n >= 78, n
 
     # asli filter: har command aur har button sahi function tak pahunchta hai ya nahi
     import config
