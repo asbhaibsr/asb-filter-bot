@@ -20,7 +20,7 @@ jobs:
         builder: ["heroku/builder:22", "heroku/builder:24"]
     steps:
       - uses: actions/checkout@v4
-      - uses: buildpacks/github-actions/setup-pack@v5.8.1
+      - run: curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.40.0/pack-v0.40.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack && pack version
       - run: pack build bot --builder ${{ matrix.builder }} --trust-builder
       - run: |
           docker run -d --name b -e PORT=8000 -p 8000:8000 bot
