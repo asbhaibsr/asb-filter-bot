@@ -1,0 +1,13 @@
+name: Bot check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bot .
+      - run: docker run --rm -v "$PWD/tests:/bot/tests" bot python tests/smoke_real.py
+      - run: docker run --rm -v "$PWD/tests:/bot/tests" bot sh -c "pip install -q pytest && python -m pytest -q tests"
