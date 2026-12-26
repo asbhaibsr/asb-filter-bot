@@ -23,7 +23,7 @@ async def shorten(url, site=None, key=None):
     if not site or not key:
         return None, "site ya API key khaali hai"
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), headers={"User-Agent": "ASBFilterBot/1.0"}) as http:
             async with http.get(f"https://{site}/api", params={"api": key, "url": url}) as r:
                 data = await r.json(content_type=None)
         short = data.get("shortenedUrl") or data.get("shortened_url") or data.get("short")

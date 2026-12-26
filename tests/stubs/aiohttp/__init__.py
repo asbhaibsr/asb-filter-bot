@@ -29,7 +29,7 @@ class _R:
 
 
 class ClientSession:
-    def __init__(self, timeout=None):
+    def __init__(self, timeout=None, headers=None):
         pass
 
     async def __aenter__(self):

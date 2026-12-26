@@ -136,7 +136,7 @@ async def page_del():
 
 
 async def page_cap():
-    demo = access.caption_for({"name": "Pushpa 2 2024 Hindi 1080p.mkv", "z": 2147483648, "q": "1080p", "l": ["Hindi"]})
+    demo = access.caption_for({"name": "ASB Film 2026 Hindi 1080p.mkv", "z": 2147483648, "q": "1080p", "l": ["Hindi"]})
     return f"📄 <b>Caption</b> (har file ke niche)\n\nAbhi aisa dikhta hai:\n———\n{demo}\n———", ui.kb([B("✏️ Badlo", "a|capset"), B("♻️ Pehle jaisa", "a|capreset")], HOME)
 
 
@@ -265,11 +265,13 @@ async def _asked(_f, _c, m):
 @Client.on_message(filters.private & filters.incoming & filters.create(_asked), group=1)
 async def admin_answer(client, message):
     what, _d = wait.take(message.from_user.id)
-    try:
-        if what:
+    if what:
+        try:
             await answer(client, message, what[4:])
-    finally:
-        message.stop_propagation()
+        except Exception as e:
+            log.exception("admin jawab: %s", e)
+            await message.reply("⚠️ Kuch dikkat aayi. /admin se dobara karo.")
+    message.stop_propagation()
 
 
 async def answer(client, message, what):

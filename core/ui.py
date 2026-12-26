@@ -51,8 +51,8 @@ def home_kb(owner=False):
 
 
 HELP = ("❓ <b>Madad</b>\n\n"
-        "🔎 <b>File kaise dhoondhu?</b>\nGroup me sirf naam likho, jaise <code>pushpa 2</code>. Saal, quality ya bhasha bhi likh sakte ho: <code>pushpa 2 hindi 720p</code>\n\n"
-        "📺 <b>Web series?</b>\n<code>mirzapur s03e07</code> ya <code>mirzapur season 3</code>\n\n"
+        "🔎 <b>File kaise dhoondhu?</b>\nGroup me sirf naam likho, saath me saal, quality ya bhasha bhi likh sakte ho:\n<code>asb film 2026 hindi 720p</code>\n\n"
+        "📺 <b>Web series?</b>\n<code>naam s01e07</code> ya <code>naam season 1</code>\n\n"
         "🔗 <b>Shortlink kyu aata hai?</b>\nEk baar pura karo, phir 24 ghante tak saari files seedhi milti hain.\n\n"
         "⏳ <b>File gayab ho gayi?</b>\nFree me file thodi der baad delete hoti hai. Aate hi Saved Messages me bhej lo.\n\n"
         "▶️ <b>Stream nahi chal raha?</b>\nPage par VLC ya MX Player wala button dabao.\n\n"

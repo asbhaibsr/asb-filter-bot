@@ -121,7 +121,7 @@ async def group_help(client, message):
     if message.command[0].lower() == "asb":
         k = await message.reply(ui.asb_text(), reply_markup=ui.asb_kb(back=False))
     else:
-        k = await message.reply("🔎 Bas file ka naam likho, jaise <code>pushpa 2 hindi</code>. Result me se apni file dabao.")
+        k = await message.reply("🔎 Bas file ka naam likho, jaise <code>asb film hindi</code>. Result me se apni file dabao.")
     await access.later_delete(message.chat.id, [k.id], S["delmin"])
 
 
@@ -201,7 +201,7 @@ async def menu_btn(client, q):
         return await alerts_page(q, u)
     if what == "req":
         wait.ask(user.id, "req")
-        return await show(q, "📝 <b>Request</b>\n\nFile ka poora naam likh kar bhejo.\nJaise: <code>Jawan 2023 Hindi</code>\n\nFile aate hi main khud bata dunga.", ui.kb(ui.BACK))
+        return await show(q, "📝 <b>Request</b>\n\nFile ka poora naam likh kar bhejo.\nJaise: <code>ASB Film 2026 Hindi</code>\n\nFile aate hi main khud bata dunga.", ui.kb(ui.BACK))
     if what == "trial":
         if not S["trial"] or premium({**u, "_id": user.id}):
             return await q.answer("Abhi ye nahi mil sakta.", show_alert=True)
@@ -291,7 +291,7 @@ async def save_request(client, user, text):
     """User ko dikhane wala jawab wapas karta hai."""
     q = T.parse_query(text)
     if not q["w"] or q["chat"]:
-        return "File ka poora naam likho, jaise <code>Jawan 2023 Hindi</code>"
+        return "File ka poora naam likho, jaise <code>ASB Film 2026 Hindi</code>"
     u = await db.user(user.id)
     prem = premium({**u, "_id": user.id})
     name = " ".join(str(text).split())[:80]
