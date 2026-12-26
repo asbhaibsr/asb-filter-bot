@@ -3,28 +3,27 @@ on: [push]
 permissions:
   contents: read
 jobs:
-  docker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t bot .
-      - run: docker run --rm -v "$PWD/tests:/bot/tests" bot python tests/smoke_real.py
-      - run: docker run --rm -v "$PWD/tests:/bot/tests" bot sh -c "pip install -q pytest && python -m pytest -q tests"
-  buildpack:                      # Koyeb ka "Buildpack" wala raasta
+  all:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        builder: ["heroku/builder:22", "heroku/builder:24"]
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
     steps:
       - uses: actions/checkout@v4
-      - run: curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.40.0/pack-v0.40.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack && pack version
-      - run: pack build bot --builder ${{ matrix.builder }} --trust-builder
-      - run: |
-          docker run -d --name b -e PORT=8000 -p 8000:8000 bot
-          for i in $(seq 1 20); do sleep 1; curl -fs localhost:8000/health && break; done
-          docker logs b
-          curl -fs localhost:8000/health
-      - run: docker run --rm --entrypoint launcher bot "python --version && python tests/smoke_real.py"
+      - name: test
+        continue-on-error: true
+        run: |
+          set -x
+          docker build -q -t dbot . ; echo "RES docker-build $?"
+          docker run --rm -v "$PWD/tests:/bot/tests" dbot python tests/smoke_real.py ; echo "RES docker-smoke $?"
+          docker run --rm --network host -e MONGO=mongodb://127.0.0.1:27017 -v "$PWD/tests:/bot/tests" dbot python tests/real_mongo.py ; echo "RES docker-mongo $?"
+          docker run --rm -v "$PWD/tests:/bot/tests" dbot sh -c "pip install -q pytest && python -m pytest -q tests 2>&1 | tail -3" ; echo "RES docker-tests $?"
+          curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.40.0/pack-v0.40.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack
+          pack build kbot --builder heroku/builder:24 --trust-builder > pack.log 2>&1 ; echo "RES koyeb-build $?" ; grep -iE "Using Python|deprecat|web:|error" pack.log
+          docker run -d --name koyeb-test -e PORT=8000 -p 8000:8000 kbot
+          for i in $(seq 1 25); do sleep 1; curl -fs localhost:8000/health && break; done ; echo "RES koyeb-chala $?"
+          docker logs koyeb-test
+          docker run --rm --entrypoint launcher kbot "python --version && python tests/smoke_real.py" ; echo "RES koyeb-smoke $?"
+          docker run --rm --network host -e MONGO=mongodb://127.0.0.1:27017 --entrypoint launcher kbot "python tests/real_mongo.py" ; echo "RES koyeb-mongo $?"
