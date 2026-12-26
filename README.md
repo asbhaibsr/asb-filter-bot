@@ -16,16 +16,34 @@ Copyright by - @asbhaibsr. Bina ijazat istemal mana hai.
 Bot ko in sab me **admin** banao: file channel, join channel, log channel, group.
 Phir bot ko `/start` karo. Wo khud bata dega kya theek hai aur kya baaki hai (`/admin` → Setup check).
 
-## Baaki sab bot ke andar se
+## Commands
 
-`/admin` me: shortlink on/off, API key, join channel, premium dena, plan ke daam, gift code, caption, delete time, broadcast, requests, ban, backup.
+**User:** /start /request /top /new /premium /refer /alerts /me /redeem /asb /help
+
+**Maalik:** /admin me sab kuch button se. Seedhe:
+
+| Command | Kaam |
+|---|---|
+| `/index` | Jude channel ki nayi files padho |
+| `/index all` | Saare channel shuru se padho |
+| `/index -100…` ya `@naam` ya `t.me/…` link | Naya channel jodo aur poora padho |
+| `/channels` | Jude channel aur unki ginti |
+| `/shortlink on` / `off` / `site key` | Shortlink |
+| `/addpremium ID din`, `/removepremium ID`, `/premiumusers` | Premium |
+| `/broadcast`, `/requests`, `/ban ID`, `/unban ID` | Users |
+| `/delfile naam` | File list se hatao |
+| `/stats`, `/check`, `/logs`, `/restart` | Haalat |
+
+Channel ka koi message bot ko forward karo to wo channel jodne ka button aata hai.
+Koi file bot ko bhejo to wo file channel me jaati hai aur uska link mil jata hai.
 
 ## Kahan kya likha hai
 
 | Jagah | Kaam |
 |---|---|
 | `config.py` | IDs, database, links |
-| `core/ui.py` | Bot ke saare message aur button |
+| `core/ui.py`, `core/results.py` | Bot ke saare message, button aur search ka look |
+| `core/indexer.py` | Channel ki files padhna |
 | `core/access.py` | Channel join → shortlink → file ka raasta |
 | `core/text.py` | File ka naam aur galat spelling samajhna |
 | `core/store.py` | Database (nayi cheezein `asf_` naam se, purana data sirf padha jata hai) |

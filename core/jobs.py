@@ -174,7 +174,7 @@ async def heal(client):
 
 async def first_index(client, ch):
     """Channel pehli baar padho aur maalik ko batao."""
-    got = await indexer.run(client, only=ch)
+    got = await indexer.run(client, only=ch, again=True)   # shuru se, taaki pehle ka adhoora kaam bhi poora ho
     if got and not got[0][3]:
         name, seen, new, _why = got[0]
         await access.tell_owner(client, f"📂 <b>{esc(name)}</b> poora padh liya!\n📁 Files: <b>{seen:,}</b>\n🆕 Nayi: <b>{new:,}</b>\n\nAb inme se koi bhi group me search hogi.")
