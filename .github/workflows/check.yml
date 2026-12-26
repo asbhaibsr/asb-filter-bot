@@ -3,7 +3,7 @@ on: [push]
 permissions:
   contents: read
 jobs:
-  check:
+  docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -11,3 +11,20 @@ jobs:
       - run: docker build -t bot .
       - run: docker run --rm -v "$PWD/tests:/bot/tests" bot python tests/smoke_real.py
       - run: docker run --rm -v "$PWD/tests:/bot/tests" bot sh -c "pip install -q pytest && python -m pytest -q tests"
+  buildpack:                      # Koyeb ka "Buildpack" wala raasta
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        builder: ["heroku/builder:22", "heroku/builder:24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: buildpacks/github-actions/setup-pack@v5.8.1
+      - run: pack build bot --builder ${{ matrix.builder }} --trust-builder
+      - run: |
+          docker run -d --name b -e PORT=8000 -p 8000:8000 bot
+          for i in $(seq 1 20); do sleep 1; curl -fs localhost:8000/health && break; done
+          docker logs b
+          curl -fs localhost:8000/health
+      - run: docker run --rm --entrypoint launcher bot "python --version && python tests/smoke_real.py"
