@@ -16,7 +16,8 @@ class InlineKeyboardMarkup:
 
 class BotCommand:
     def __init__(self, command, description):
-        pass
+        assert command.islower() and command.isalnum() and 1 <= len(command) <= 32 and 1 <= len(description) <= 256
+        self.command = command
 
 
 class ChatPermissions:
@@ -26,3 +27,26 @@ class ChatPermissions:
 
 class ChatPrivileges(ChatPermissions):
     pass
+
+
+class BotCommandScopeAllPrivateChats:
+    pass
+
+
+class BotCommandScopeAllGroupChats:
+    pass
+
+
+class BotCommandScopeChat:
+    def __init__(self, chat_id):
+        self.chat_id = chat_id
+
+
+class InputTextMessageContent:
+    def __init__(self, message_text, disable_web_page_preview=None):
+        self.message_text = message_text
+
+
+class InlineQueryResultArticle:
+    def __init__(self, title, input_message_content, id=None, description=None, reply_markup=None):
+        self.title, self.content, self.id, self.description, self.reply_markup = title, input_message_content, id, description, reply_markup

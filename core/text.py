@@ -256,6 +256,8 @@ def rank(doc, q):
 
 def matches(doc, f):
     """Filter (quality / bhasha / season / episode / saal) par file baithti hai?"""
+    if f.get("n") and doc.get("ti") != f["n"]:
+        return False
     if f.get("q") and doc.get("q") != f["q"]:
         return False
     if f.get("l") and f["l"] not in (doc.get("l") or []):
@@ -267,6 +269,19 @@ def matches(doc, f):
     if f.get("y") and doc.get("y") != f["y"]:
         return False
     return True
+
+
+def nice(doc):
+    """Title waise hi likha hua jaise file ke naam me hai: 'ASB Film'"""
+    want, out, n = doc.get("ti") or "", [], 0
+    total = len(want.split())
+    for tok in _EXT.sub("", doc.get("name") or "").split():
+        if n >= total:
+            break
+        out.append(tok)
+        n += len(words(tok))
+    s = " ".join(out).strip(" -:") or want
+    return s.title() if s.islower() or s.isupper() and len(s) > 5 else s
 
 
 def size(n):

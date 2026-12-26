@@ -53,9 +53,6 @@ ASB_GAMES = env("ASB_GAMES", "https://asbrewards.online/tn/games")
 ASB_LINKS = env("ASB_LINKS", "https://up.asbrewards.online/")
 ASB_WEBSITE = env("ASB_WEBSITE", "https://asbrewards.online/")
 
-# ── Start photo (na khule to sirf text jayega) ──
-START_PIC = env("START_PIC", "https://i.postimg.cc/ZKmRdLtK/Arsad.jpg")
-
 # ── Server (Koyeb PORT aur domain khud deta hai) ──
 PORT = _int("PORT", 8000)
 _domain = env("PUBLIC_URL", "") or env("KOYEB_PUBLIC_DOMAIN", "") or env("RENDER_EXTERNAL_URL", "")

@@ -170,6 +170,13 @@ class Col:
         for d in ds:
             await self.insert_one(d)
 
+    async def delete_many(self, q):
+        self.writes += 1
+        bad = [k for k, r in self.d.items() if ok(r, q)]
+        for k in bad:
+            del self.d[k]
+        return Res(dele=len(bad))
+
     async def delete_one(self, q):
         self.writes += 1
         for k, r in list(self.d.items()):

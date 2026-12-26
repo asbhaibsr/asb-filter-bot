@@ -34,7 +34,59 @@ async def main():
     await asyncio.sleep(0.5)
     n = sum(len(v) for v in c.dispatcher.groups.values())
     print("handlers:", n)
-    assert n >= 55, n
+    assert n >= 85, n
+
+    # asli filter: har command aur har button sahi function tak pahunchta hai ya nahi
+    import config
+    from core import jobs
+    from pyrogram import types
+    from pyrogram.handlers import CallbackQueryHandler, MessageHandler
+    from pyrogram.types.messages_and_media.message import Str
+    c.me = types.User(id=999, is_bot=True, username="asfilter_bot", first_name="B")
+    ali, boss = types.User(id=5, first_name="Ali"), types.User(id=config.OWNER_ID, first_name="A")
+
+    async def who(up, kind):
+        got = []
+        for g in sorted(c.dispatcher.groups):
+            for h in c.dispatcher.groups[g]:
+                if isinstance(h, kind) and await h.check(c, up):
+                    got.append(h.callback.__name__)
+                    break
+        return got
+
+    def msg(user, text, chat=None):
+        typ = enums.ChatType.SUPERGROUP if chat else enums.ChatType.PRIVATE
+        return types.Message(id=1, chat=types.Chat(id=chat or user.id, type=typ, title="G"), from_user=user, text=Str(text), outgoing=False)
+    S.v["groups"] = [-1001]
+    for cmd, _d in jobs.USER_CMDS:
+        assert [x for x in await who(msg(ali, "/" + cmd), MessageHandler)] in (["start_cmd"], ["simple_cmds"]), cmd
+    for cmd, _d in jobs.OWNER_CMDS:
+        assert len(await who(msg(boss, "/" + cmd + " x"), MessageHandler)) == 1, cmd
+        assert await who(msg(ali, "/" + cmd + " x"), MessageHandler) == [], cmd
+    for cmd, _d in jobs.GROUP_CMDS:
+        got = await who(msg(ali, f"/{cmd}@asfilter_bot x", -1001), MessageHandler)
+        assert got and got[0] in ("group_cmds", "group_help"), (cmd, got)
+    assert await who(msg(ali, "asb film", -1001), MessageHandler) == ["group_search"] and await who(msg(ali, "asb film"), MessageHandler) == ["pm_text"]
+    for data, fn in {"home": "menu_btn", "prem": "menu_btn", "me": "menu_btn", "top": "menu_btn", "sp": "menu_btn", "x": "menu_btn", "adm": "admin_btn", "a|stats": "admin_btn",
+                     "t|stream|set": "admin_btn", "v|rstyle|list": "admin_btn", "gp|5|30": "admin_btn", "ga|-1001": "admin_btn", "ca|file|-1001": "admin_btn", "cx|-1001|y": "admin_btn",
+                     "df|0123456789ab": "admin_btn", "color|on": "admin_btn", "bc|go|5": "admin_btn", "buy|30": "buy_btn", "j|f_0123456789ab": "joined_btn", "g|0123456789ab": "get_btn",
+                     "g|a_01234567": "get_btn", "nl|0123456789ab": "new_link_btn", "al|0": "alert_del", "rq|abcd1234": "request_btn", "dy|abcd1234": "did_you_mean",
+                     **{f"s|01234567|{k}|0": "search_btn" for k in "mpnlqsey"}}.items():
+        q = types.CallbackQuery(id="1", from_user=ali, chat_instance="1", message=msg(ali, "x"), data=data)
+        assert await who(q, CallbackQueryHandler) == [fn], (data, await who(q, CallbackQueryHandler))
+    print("saare command aur button sahi jagah")
+    from core import results, rich, ui
+    from core.state import bot as B0
+    B0.username = "asfilter_bot"
+    for st in ("button", "list", "number"):
+        S.v["rstyle"] = st
+        assert results.demo()
+    k = ui.home_kb(True)
+    assert rich.pack(k)["inline_keyboard"] and any(b.get("style") for r in rich.pack(k)["inline_keyboard"] for b in r)
+    await k.write(c)                                        # asli Telegram ke roop me badalta hai
+    from pyrogram.types import InlineQueryResultArticle, InputTextMessageContent
+    InlineQueryResultArticle(title="a", description="b", id="c", input_message_content=InputTextMessageContent("x", disable_web_page_preview=True), reply_markup=k)
+    S.v["rstyle"] = "button"
 
     db.__dict__.update(Store(Mongo()).__dict__)
     await db.connect()

@@ -42,3 +42,7 @@ class ClientSession:
         CALLS.append((url, params))
         v = RESPONSES["fn"](url, params)
         return _R(v)
+
+    def post(self, url, json=None):
+        CALLS.append((url, json))
+        return _R(RESPONSES["fn"](url, json))

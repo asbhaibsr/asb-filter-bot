@@ -32,8 +32,8 @@ def test_main_starts_and_stops(monkeypatch):
             async def get_me(self):
                 return world.person(w.me, "ASB", "asfilter_bot", bot=True)
 
-            async def set_bot_commands(self, c):
-                seen["cmds"] = len(c)
+            async def set_bot_commands(self, c, scope=None):
+                seen[type(scope).__name__] = len(c)
         monkeypatch.setattr(pyrogram, "Client", C)
         monkeypatch.setattr(config, "PORT", 8097)
         monkeypatch.setattr(config, "BOT_TOKEN", "1:x")
@@ -48,7 +48,7 @@ def test_main_starts_and_stops(monkeypatch):
             await real(0.01)
             if any("Bot chalu" in (m.text or "") for m in w.out):
                 break
-        assert seen["tries"] == 2 and 15 in calls and seen["cmds"] == 6 and seen["k"]["in_memory"] is True
+        assert seen["tries"] == 2 and 15 in calls and seen["BotCommandScopeChat"] > seen["BotCommandScopeAllPrivateChats"] >= 10 and seen["k"]["in_memory"] is True
         r, wr = await asyncio.open_connection("127.0.0.1", 8097)
         wr.write(b"GET /health HTTP/1.1\r\n\r\n")
         assert b'"bot": true' in await r.read(400)

@@ -41,6 +41,7 @@ class Store:
         self.reqs = main["asf_requests"]
         self.codes = main["asf_codes"]
         self.dels = main["asf_deletes"]
+        self.tops = main["asf_top"]
         self.old_users = main["users"]                   # sirf padhne ke liye
         self.old_groups = main["groups"]                 # sirf padhne ke liye
         self.files, self.dead = [], []
@@ -57,9 +58,11 @@ class Store:
         self.files.append(("Main DB", main["asf_files"], main))
         for _, c, _d in self.files:
             await self._index(c, "t")
+            await self._index(c, "at")
         await self._index(self.users, "pu")
         await self._index(self.users, "ref")
         await self._index(self.dels, "at")
+        await self._index(self.tops, "n")
 
     async def _index(self, col, field):
         try:
@@ -185,6 +188,60 @@ class Store:
         for _n, c, _d in self.files:
             await c.delete_one({"_id": fid})
 
+    async def drop_channel(self, ch):
+        """Channel ki files sirf is bot ki list se hatao (channel me kuch nahi hota)."""
+        n = 0
+        for _n, c, _d in self.files:
+            n += (await c.delete_many({"ch": ch})).deleted_count
+        return n
+
+    async def channel_count(self, ch):
+        return sum([await c.count_documents({"ch": ch}) for _n, c, _d in self.files])
+
+    async def newest(self, limit=40):
+        async def one(c):
+            try:
+                return await c.find({}).sort("at", -1).limit(limit).to_list(limit)
+            except Exception as e:
+                log.warning("newest: %s", type(e).__name__)
+                return []
+        rows = [d for part in await asyncio.gather(*(one(c) for _n, c, _d in self.files)) for d in part]
+        rows.sort(key=lambda d: -(d.get("at") or 0))
+        return rows[:limit]
+
+    @staticmethod
+    def week():
+        return int((time.time() + 19800) // (7 * DAY))
+
+    async def hit(self, fid):
+        w = self.week()
+        await self.tops.update_one({"_id": f"{w}:{fid}"}, {"$inc": {"n": 1}, "$setOnInsert": {"w": w, "f": fid}}, upsert=True)
+
+    async def top(self, limit=20):
+        """Is hafte sabse zyada li gayi files (hafta naya ho to pichhle ki)."""
+        for w in (self.week(), self.week() - 1):
+            rows = await self.tops.find({"w": w}).sort("n", -1).limit(limit).to_list(limit)
+            if rows:
+                got = await asyncio.gather(*(self.file(r["f"]) for r in rows))
+                return [d for d in got if d]
+        return []
+
+    async def clean_top(self):
+        await self.tops.delete_many({"w": {"$lt": self.week() - 1}})
+
+    async def similar(self, q, limit=5):
+        """Kuch na mile to milte julte naam: ["asb film 2", ...]"""
+        import difflib
+        good, _bad = self.vocab.repair(q["w"])
+        keys = sorted({w for w in good if not w.isdigit() and len(w) > 2}, key=lambda w: (self.vocab.count.get(w, 0), -len(w)))[:2]
+        want, titles = " ".join(q["w"]), {}
+        for w in keys:
+            for d in await self._find([w], 80):
+                titles.setdefault(d.get("ti") or "", d)
+        titles.pop("", None)
+        best = sorted(titles, key=lambda t: -difflib.SequenceMatcher(None, want, t).ratio())
+        return best[:limit]
+
     async def _find(self, ws, limit):
         q = {"t": {"$all": ws}} if len(ws) > 1 else {"t": ws[0]}
 
@@ -200,14 +257,14 @@ class Store:
                 got.setdefault(d["_id"], d)
         return list(got.values())
 
-    async def search(self, q, limit=200):
+    async def search(self, q, limit=200, spell=True):
         """parse_query() ka nateeja → (files, sudhari hui search ya None)"""
         ws = q["w"]
         if not ws:
             return [], None
         fixed = None
         got = await self._find(ws, limit)
-        if not got:
+        if not got and spell:
             good, bad = self.vocab.repair(ws)
             if good and good != ws:
                 got = await self._find(good, limit)
@@ -215,6 +272,11 @@ class Store:
             if not got and good and bad and any(len(w) > 3 for w in good):
                 got = await self._find(good, limit)      # jo shabd samajh aaye unhi se
                 fixed = " ".join(good) if got else None
+            if not got and len(good) >= 3:               # ek shabd chhod kar dekho (user ne kuch faltu likh diya)
+                tries = [[w for w in good if w != x] for x in sorted(good, key=lambda w: self.vocab.count.get(w, 0))[:4]]
+                for t, r in zip(tries, await asyncio.gather(*(self._find(t, limit) for t in tries))):
+                    if len(r) > len(got):
+                        got, good, fixed = r, t, " ".join(t)
             if got:
                 q = {**q, "w": good}
         want = {k: q[k] for k in ("q", "s", "e", "y") if q.get(k) is not None}

@@ -48,6 +48,8 @@ async def ticket(request):
         return note("Link ka time khatam ho gaya", "Bot me file dobara dabao, naya link turant mil jayega.", 410)
     if not S["stream"] or not bot.client:
         return note("Stream abhi band hai", "Thodi der baad aana. File bot me seedhi mil jayegi.", 503)
+    if stream.meter.full(S["bwcap"]):
+        return note("Is mahine ka stream poora ho gaya", "File bot me Telegram par seedhi milegi. Stream agle mahine phir chalu hoga.", 503)
     d = await db.file(fid)
     if not d:
         return note("File nahi mili", "Ye file hata di gayi hai. Group me dobara search karo.", 404)
@@ -151,6 +153,7 @@ async def send(request, inline):
                     await out.prepare(request)
                     started = True
                 await out.write(piece)
+                stream.meter.add(len(piece))
             await out.write_eof()
             return out
         except (ConnectionResetError, ConnectionError) as e:

@@ -15,7 +15,7 @@ from pyrogram import enums
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked, UserNotParticipant
 
 import config
-from core import links, ui
+from core import links, rich, ui
 from core.shortlink import shorten
 from core.state import S, db, deep, is_owner, premium
 from core.text import esc, size
@@ -131,11 +131,13 @@ async def give(client, uid, name, payload, results=None):
         return await client.send_message(uid, "📦 <b>Sab files ek saath</b> Premium me milti hain.\n\n" + ui.premium_text(u), reply_markup=ui.premium_kb(u))
     if not prem:
         if not await is_member(client, uid):
-            return await client.send_message(uid, ui.JOIN_TEXT, reply_markup=ui.join_kb(payload))
+            k = await rich.send(client, uid, ui.JOIN_TEXT, ui.join_kb(payload))
+            await db.set_user(uid, pend={"p": payload, "m": k.id, "at": int(time.time())})
+            return k
         if S["shortlink"] and (u.get("vu") or 0) < time.time():
             link = await verify_link(client, uid, u, payload)
             if link:
-                return await client.send_message(uid, ui.verify_text(S["vhours"]), reply_markup=ui.verify_kb(link), disable_web_page_preview=True)
+                return await rich.send(client, uid, ui.verify_text(S["vhours"]), ui.verify_kb(link))
     if payload.startswith("a_"):
         if not results:
             return await client.send_message(uid, "⌛ Ye list purani ho gayi. Dobara search karo.", reply_markup=ui.kb(ui.group_btn()))
@@ -163,6 +165,25 @@ async def media_message(client, d, fresh=False):
     return m
 
 
+async def joined_now(client, uid, name):
+    """User ne abhi channel join kiya (ya request bheji): jo file maangi thi wo khud bhej do."""
+    MEMBER[uid] = time.time() + 600
+    u = await db.user(uid)
+    p = u.get("pend") or {}
+    if not p or time.time() - p.get("at", 0) > 86400:
+        return
+    r = await db.users.update_one({"_id": uid, "pend": {"$exists": True}}, {"$unset": {"pend": 1}})
+    if not r.modified_count:                               # button se pehle hi mil chuki
+        return
+    try:
+        await client.delete_messages(uid, [p["m"]])
+    except Exception:
+        pass
+    if p["p"].startswith("a_"):
+        return
+    await give(client, uid, name, p["p"])
+
+
 def media_of(m):
     return m.document or m.video or m.audio
 
@@ -177,7 +198,10 @@ def caption_for(d):
 
 def file_kb(d, uid, prem):
     rows = []
-    if S["stream"]:
+    if S["stream"] and not prem and not S["stream_free"]:
+        if config.PUBLIC_URL:
+            rows.append([ui.b("▶️ Stream 👑", "sp"), ui.b("⬇️ Download 👑", "sp")])
+    elif S["stream"]:
         watch, down = links.urls(d["_id"], uid, prem)
         if watch:
             is_video = d["name"].lower().endswith(VIDEO) or str(d.get("mt") or "").startswith("video")
@@ -185,9 +209,13 @@ def file_kb(d, uid, prem):
             if prem:
                 rows.append([ui.b("🔄 Naya link (24 ghante)", f"nl|{d['_id']}")])
     if not prem:
-        rows.append([ui.b("👑 Premium: file kabhi delete nahi", "prem")])
+        rows.append([rich.green(ui.b("👑 Premium: file kabhi delete nahi", "prem"))])
     rows.append([ui.u("📢 ASB Channel", config.CHANNEL_LINK), ui.b("🎁 ASB Rewards", "asb_new")])
     return ui.kb(*rows)
+
+
+def file_link(fid):
+    return deep("f_" + fid)
 
 
 async def send_file(client, uid, u, fid, prem, quiet=False):
@@ -220,13 +248,15 @@ async def send_file(client, uid, u, fid, prem, quiet=False):
             await client.send_message(uid, "⚠️ File bhejne me dikkat aayi. 1 minute baad dobara dabao.")
             await tell_owner(client, "⚠️ File nahi ja rahi. Dekho ki bot <b>file channel me admin</b> hai ya nahi.", "send")
         return None
+    await rich.paint(uid, sent.id, file_kb(d, uid, prem) if S["color"] else None)
     if not prem and S["delmin"]:
         note = None
         if not quiet:
-            note = await client.send_message(uid, f"⏳ Ye file <b>{S['delmin']} minute</b> me delete ho jayegi.\nAbhi <b>Saved Messages</b> me bhej lo.", reply_to_message_id=sent.id)
+            note = await client.send_message(uid, f"⏳ Ye file <b>{ui.minutes(S['delmin'])}</b> me hat jayegi.\nAbhi <b>Saved Messages</b> me bhej lo.", reply_to_message_id=sent.id)
         await later_delete(uid, [sent.id, note.id if note else None], S["delmin"])
     await db.add_history(uid, fid, d["name"])
     await db.count_day(files=1)
+    await db.hit(fid)
     await refer_done(client, uid, u)
     return sent
 

@@ -51,6 +51,8 @@ async def login():
 
 
 async def main():
+    from core import logs
+    logs.start()
     from web.server import start_web
     await start_web()                                      # sabse pehle website, taaki Koyeb bot ko zinda maane
     if not config.BOT_TOKEN:
@@ -59,18 +61,11 @@ async def main():
     await connect_db()
     client = await login()
 
-    from pyrogram.types import BotCommand
-
     from core import jobs
     from core.state import bot
     me = await client.get_me()
     bot.client, bot.id, bot.username, bot.name, bot.started = client, me.id, me.username, me.first_name, time.time()
     log.info("@%s chalu", me.username)
-    try:
-        await client.set_bot_commands([BotCommand("start", "Bot shuru karo"), BotCommand("premium", "Premium dekho"), BotCommand("me", "Mera account"),
-                                       BotCommand("redeem", "Gift code dalo"), BotCommand("asb", "ASB Rewards, Games, Links"), BotCommand("help", "Madad")])
-    except Exception as e:
-        log.warning("commands: %s", e)
     tasks = jobs.start_all(client)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

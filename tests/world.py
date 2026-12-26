@@ -95,10 +95,12 @@ class World:
         self.gone = set()
         self.members = {}                  # (chat, uid) → status
         self.posts = {}                    # file channel: id → Msg
+        self.chan = {}                     # doosre channel: chat → {id: Msg}
         self.blocked = set()
-        self.answers = []
+        self.answers, self.said = [], {}
         self.chats = {}
         self.dead = set()                  # jahan bot nahi ja sakta
+        self.reacts, self.inline, self.cmds, self.approved = [], [], [], []
         A = enums.ChatMemberStatus.ADMINISTRATOR
         for cid, title, typ in ((config.FILE_CHANNEL, "ASB Files", "CHANNEL"), (config.AUTH_CHANNEL, "ASB Updates", "CHANNEL"), (config.LOG_CHANNEL, "ASB Log", "CHANNEL"), (config.GROUP_ID, "ASB Search", "SUPERGROUP")):
             self.chats[cid] = Obj(id=cid, title=title, type=enums.ChatType[typ])
@@ -117,8 +119,14 @@ class World:
         if chat_id in self.dead:
             raise errors.PeerIdInvalid()
 
-    async def send_message(self, chat_id, text, reply_markup=None, disable_web_page_preview=None, reply_to_message_id=None):
+    async def send_message(self, chat_id, text, reply_markup=None, disable_web_page_preview=None, reply_to_message_id=None, disable_notification=None):
         self._can(chat_id)
+        if self.chats.get(chat_id) and self.chats[chat_id].type == enums.ChatType.CHANNEL:
+            if (chat_id, self.me) not in self.members:
+                raise errors.PeerIdInvalid()
+            if disable_notification:                       # "aakhri number" wala test message
+                p = self.chan.get(chat_id, self.posts)
+                return Msg(id=max(p, default=0) + 1, chat=self.chats[chat_id], _w=self)
         html_ok(text)
         assert 0 < len(text) <= 4096
         return self._mk(chat_id, text=Str(text), reply_markup=reply_markup)
@@ -140,6 +148,9 @@ class World:
 
     async def copy_message(self, chat_id, from_chat, mid):
         self._can(chat_id)
+        if self.chats.get(chat_id) and self.chats[chat_id].type == enums.ChatType.CHANNEL:
+            src = self.said[mid]
+            return self.post(max(self.posts, default=0) + 1, src.document.file_name, src.document.file_size)
         return self._mk(chat_id, text=Str("COPY"), copy=(from_chat, mid))
 
     async def delete_messages(self, chat_id, ids):
@@ -148,13 +159,25 @@ class World:
     async def get_messages(self, chat_id, ids):
         if (chat_id, self.me) not in self.members:
             raise errors.PeerIdInvalid()
-        one = lambda i: self.posts.get(i) or Msg(id=i, empty=True)
+        src = self.chan.get(chat_id, self.posts)
+        one = lambda i: src.get(i) or Msg(id=i, empty=True)
         return one(ids) if isinstance(ids, int) else [one(i) for i in ids]
 
     async def get_chat(self, cid):
+        if isinstance(cid, str):
+            cid = next((k for k, c in self.chats.items() if c.username == cid), 0)
         if cid not in self.chats:
             raise errors.PeerIdInvalid()
         return self.chats[cid]
+
+    async def send_reaction(self, chat_id, mid, emoji=None):
+        self.reacts.append((chat_id, mid, emoji))
+
+    async def set_bot_commands(self, cmds, scope=None):
+        self.cmds.append((type(scope).__name__, [c.command for c in cmds]))
+
+    async def approve_chat_join_request(self, chat, uid):
+        self.approved.append(uid)
 
     async def get_chat_member(self, cid, uid):
         if (cid, self.me) not in self.members:
@@ -191,6 +214,7 @@ class World:
     async def say(self, user, text, chat=None, **k):
         n = len(self.out)
         m = Msg(id=next(self.ids), chat=self._chat(chat or user.id), from_user=user, text=Str(text) if text else None, _w=self, **k)
+        self.said[m.id] = m
         await self._run("message", m)
         return self.out[n:]
 
@@ -214,10 +238,31 @@ class World:
         await self._run("callback", q)
         return self.out[n:]
 
-    def post(self, mid, name, size=1_400_000_000, caption=None, mime="video/x-matroska"):
-        self.posts[mid] = Msg(id=mid, chat=self.chats[config.FILE_CHANNEL], media=True, caption=Str(caption) if caption else None, _w=self,
+    async def member(self, chat_id, user, old, new, by=None):
+        """Kisi ki sadasyata badli (join / admin)."""
+        S_ = enums.ChatMemberStatus
+        n = len(self.out)
+        if new:
+            self.members[(chat_id, user.id)] = S_[new]
+        else:
+            self.members.pop((chat_id, user.id), None)
+        await self._run("member", Obj(chat=self.chats[chat_id], from_user=by or user, old_chat_member=Obj(status=S_[old], user=user) if old else None,
+                                      new_chat_member=Obj(status=S_[new], user=user) if new else None))
+        return self.out[n:]
+
+    async def ask_inline(self, user, text):
+        got = {}
+
+        async def answer(rows, **k):
+            got.update(rows=rows, **k)
+        await self._run("inline", Obj(query=text, from_user=user, answer=answer))
+        return got
+
+    def post(self, mid, name, size=1_400_000_000, caption=None, mime="video/x-matroska", chat=None):
+        posts = self.chan.setdefault(chat, {}) if chat else self.posts
+        posts[mid] = Msg(id=mid, chat=self.chats[chat or config.FILE_CHANNEL], media=True, caption=Str(caption) if caption else None, _w=self,
                               document=Obj(file_id=f"F:{mid}", file_name=name, file_size=size, mime_type=mime))
-        return self.posts[mid]
+        return posts[mid]
 
     async def new_post(self, *a, **k):
         await self._run("message", self.post(*a, **k))
@@ -225,7 +270,7 @@ class World:
 
 async def make(old_users=0):
     """Taaza bot + taaza database."""
-    from core import access, indexer, results, wait
+    from core import access, indexer, logs, results, rush, stream, wait
     from plugins import search
     w, mongo = World(), Mongo()
     old = mongo(config.DATABASE_URI)["x"]
@@ -238,10 +283,15 @@ async def make(old_users=0):
     state.S.v = dict(state.DEFAULTS)
     state.S.v["groups"] = []
     b = state.bot
+    rush.line.__init__()
+    stream.meter.__init__()
+    logs.LINES.clear()
+    b.bad = {"start"}
     b.client, b.id, b.username, b.group_link, b.join_link = w, w.me, "asfilter_bot", "https://t.me/asbsearch", "https://t.me/+join"
     for d in (access.MEMBER, access.MEDIA, access.TOLD, results.LIVE, results.ASKED, wait._W, search.LAST):
         d.clear()
-    indexer.state.update(on=False, at=0, saved=0, seen=0, error="", done=0)
+    indexer.state.update(on=False, stop=False, at=0, top=0, saved=0, seen=0, error="", done=0)
+    indexer.TOP.clear()
     aiohttp.CALLS.clear()
     aiohttp.RESPONSES["fn"] = lambda url, p: {"status": "success", "shortenedUrl": "https://up.asbrewards.online/abc" + str(len(aiohttp.CALLS))}
     w.mongo, w.old = mongo, old

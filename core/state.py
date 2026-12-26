@@ -15,11 +15,19 @@ CAPTION = ("🎬 <b>{name}</b>\n"
            "© <b>ASB</b> | <a href=\"" + config.CHANNEL_LINK + "\">Join karo: ASB Channel</a>")
 
 DEFAULTS = {
-    "shortlink": True, "sl_url": config.SHORTLINK_URL, "sl_api": config.SHORTLINK_API, "vhours": 24,
-    "join": True, "join_req": False, "join_ch": config.AUTH_CHANNEL,
-    "caption": CAPTION, "delmin": 10, "stream": True, "protect": False,
-    "trial": True, "refer": True, "rose": False, "maint": False, "groups": [],
-    "plans": [[7, "₹29"], [30, "₹79"], [90, "₹199"]],
+    # shortlink / join
+    "shortlink": True, "sl_url": config.SHORTLINK_URL, "sl_api": config.SHORTLINK_API, "vhours": 24, "tut": "",
+    "join": True, "join_req": False, "join_ch": config.AUTH_CHANNEL, "approve": False,
+    # files
+    "channels": [config.FILE_CHANNEL], "caption": CAPTION, "delmin": 10, "protect": False,
+    "stream": True, "stream_free": False, "bwcap": True,
+    # search ka look
+    "rstyle": "button", "card": True, "fbtn": True, "sendall": True, "timing": True, "spell": True, "padbtn": True, "color": False,
+    "pm_free": False, "inline": True, "trend": True, "reqon": True,
+    # premium
+    "trial": True, "refer": True, "plans": [[7, "₹29"], [30, "₹79"], [90, "₹199"]],
+    # baaki
+    "rose": False, "maint": False, "testme": False, "groups": [],
 }
 
 
@@ -59,7 +67,7 @@ class Bot:
     group_link = ""
     join_link = ""
     started = time.time()
-    problems = {}            # setup check: {kaam: samasya}
+    bad = {"start"}          # setup me jo cheez abhi theek nahi (khaali = sab theek)
 
 
 bot = Bot()
@@ -70,8 +78,12 @@ def is_owner(uid):
 
 
 def premium(u):
-    """User document → kya abhi premium hai (maalik hamesha)."""
-    return bool(u) and (is_owner(u.get("_id")) or (u.get("pu") or 0) > time.time())
+    """User document → kya abhi premium hai (maalik hamesha, jab tak "aam user ban kar test" on na ho)."""
+    if not u:
+        return False
+    if is_owner(u.get("_id")):
+        return not S["testme"]
+    return (u.get("pu") or 0) > time.time()
 
 
 def deep(payload):

@@ -53,7 +53,7 @@ def test_full_journey_free_user():
     async def go(w):
         await fill(w)
         r = await w.say(ALI, "pushpaa 2 movie", chat=G)
-        assert len(r) == 1 and "pushpa 2" in r[0].text and "1.0 GB" not in r[0].text and "2 file" in r[0].text
+        assert len(r) == 1 and "Pushpa 2 The Rule</b> (2024)" in r[0].text and "🗣 Hindi, Tamil" in r[0].text and "🎚 1080p, 720p" in r[0].text and "2 file" in r[0].text
         lab = [b.text for row in r[0].reply_markup.inline_keyboard for b in row]
         assert any("Quality" in x for x in lab) and any("Bhasha" in x for x in lab) and not any("Season" in x for x in lab)
         # quality chuno
@@ -72,10 +72,11 @@ def test_full_journey_free_user():
         ask = j[-1]
         assert "channel join" in ask.text.lower()
         await w.press(ALI, ask, "Join kar liya")
-        assert "nahi hua" in w.answers[-1]
+        assert "nahi hua" in w.answers[-1] and (await db.user(111))["pend"]["p"].startswith("f_")
         w.members[(config.AUTH_CHANNEL, 111)] = MEMBER
         v = (await w.press(ALI, ask, "Join kar liya"))[-1]
-        assert "link baaki" in v.text and await w.press(ALI, v, "Link kholo") == "https://up.asbrewards.online/abc1"
+        assert "pend" not in await db.user(111)
+        assert "ek link baaki" in v.text and await w.press(ALI, v, "Link kholo") == "https://up.asbrewards.online/abc1"
         url, p = aiohttp.CALLS[0]
         assert url == "https://up.asbrewards.online/api" and p["api"] == config.SHORTLINK_API and p["url"].startswith("https://t.me/asfilter_bot?start=v_")
         tok = p["url"].split("start=")[1]
@@ -88,6 +89,10 @@ def test_full_journey_free_user():
         f = next(m for m in got if m.document)
         assert f.document.file_id == "F:10" and "© <b>ASB</b>" in f.caption and "Join karo" in f.caption and "24 ghante" in texts(got)
         kb = [b for row in f.reply_markup.inline_keyboard for b in row]
+        await w.press(ALI, f, "Stream 👑")                                     # stream sirf premium: button dikhe par samjhaye
+        assert "Premium me hai" in w.answers[-1] and not any("/w/" in (b.url or "") for b in kb)
+        await S.put("stream_free", True)
+        kb = [b for row in access.file_kb(await db.file(kb and links.read(links.make((await db.user(111))["h"][-1]["i"], 1, False))[0]), 111, False).inline_keyboard for b in row]
         watch = next(b.url for b in kb if "Stream" in b.text)
         fid, uid, exp, prem = links.read(watch.rsplit("/", 1)[1])
         assert uid == 111 and not prem and 10700 < exp - time.time() <= 10800
@@ -143,8 +148,9 @@ def test_premium():
         await fill(w)
         await w.say(ALI, "/start")
         home = w.out[-1]
-        pr = (await w.press(ALI, home, "Premium"))[-1]
-        assert "7 din" in pr.text and "₹79" in pr.text and "Shortlink nahi" in pr.text
+        await w.press(ALI, home, "Premium")
+        pr = home                                                             # wahi message badla, naya nahi aaya
+        assert "7 din" in pr.text and "₹79" in pr.text and "Shortlink nahi" in pr.text and not pr.photo
         n = len(w.out)
         buy = await w.press(ALI, pr, "30 din")
         msg = next(m for m in w.out[n:] if m.chat.id == config.OWNER_ID)
@@ -160,12 +166,18 @@ def test_premium():
         # na join, na shortlink, bot ke andar search
         r = (await w.say(ALI, "mirzapur"))[-1]
         assert "27 file" in r.text and "page 1/4" in r.text
-        await w.press(ALI, r, "➡️")
+        await w.press(ALI, r, "Agla")
         assert "page 2/4" in r.text
+        assert "Season 1-3" in r.text and not any("Episode" in b.text for row in r.reply_markup.inline_keyboard for b in row)
         await w.press(ALI, r, "Season")
         await w.press(ALI, r, "Season 3")
-        assert "9 file" in r.text
-        got = await w.press(ALI, r, "Sab 9 files")
+        assert "9 file" in r.text and "Season 3 · Episode 1-9" in r.text
+        await w.press(ALI, r, "Episode")
+        await w.press(ALI, r, "Ep 7")
+        assert "1 file" in r.text and "S03E07 • 480p • Hindi • " in r.reply_markup.inline_keyboard[0][0].text
+        await w.press(ALI, r, "✅ Ep 7")
+        await w.press(ALI, r, "Sab dikhao")
+        got = await w.press(ALI, r, "Sab 9 ek")
         files = [m for m in got if m.document]
         assert [f.document.file_id for f in files] == [f"F:{i}" for i in range(32, 41)] and not aiohttp.CALLS and not db.dels.d
         assert any("Naya link" in b.text for row in files[0].reply_markup.inline_keyboard for b in row)
@@ -258,7 +270,7 @@ def test_group_rules():
         old = (await w.say(person(14), "mirzapur", chat=G))[0]
         from core import results
         results.LIVE.clear()
-        await w.press(person(14), old, "➡️")
+        await w.press(person(14), old, "Agla")
         assert "purani" in w.answers[-1]
     run(go)
 
@@ -270,7 +282,7 @@ def test_admin():
         await w.say(OWNER, "/admin")
         adm = w.out[-1]
         # har page khulta hai aur wapas aata hai
-        for lab in ("Poori ginti", "Setup check", "Premium", "Gift code", "Shortlink", "Channel join", "Requests", "Files", "User ban", "Caption", "Delete time", "On / Off"):
+        for lab in ("Poori ginti", "Setup check", "Premium", "Gift code", "Shortlink", "Channel join", "Requests", "Channel / Files", "Result ka look", "User ban", "Caption", "Delete time", "On / Off", "Galtiyan"):
             await w.press(OWNER, adm, lab)
             await w.press(OWNER, adm, "Admin panel")
         await w.press(OWNER, adm, "Setup check")
@@ -278,7 +290,7 @@ def test_admin():
         await w.press(OWNER, adm, "Admin panel")
         # on/off save hote hain
         await w.press(OWNER, adm, "On / Off")
-        await w.press(OWNER, adm, "Stream / Download")
+        await w.press(OWNER, adm, "🟢 Stream")
         await S.load()
         assert S["stream"] is False
         await w.press(OWNER, adm, "Admin panel")
@@ -363,8 +375,8 @@ def test_start_with_problems():
         w.dead.add(config.LOG_CHANNEL)
         await jobs.on_start(w)
         t = next(m for m in w.out if m.chat.id == config.OWNER_ID).text
-        assert t.count("❌") == 4 and "admin banao" in t and "pehchan lunga" in t
-        assert indexer.state["error"] and not indexer.state["on"]
+        assert t.count("❌") == 5 and "admin banao" in t and "pehchan lunga" in t
+        assert not indexer.state["on"] and not await db.get_meta(f"indexed:{config.FILE_CHANNEL}")
     run(go)
 
 

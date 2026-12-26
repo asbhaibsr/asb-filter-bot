@@ -10,27 +10,22 @@ from pyrogram import Client, filters
 from pyrogram.errors import MessageNotModified
 
 import config
-from core import access, results, ui, wait
+from core import access, jobs, results, rich, rush, ui, wait
 from core import text as T
 from core.state import S, db, deep, is_owner, premium
 
 
 async def show(q, text, markup):
-    """Menu badlo: photo wala message ho to naya bhejo, warna wahi edit."""
+    """Menu badlo. File ke niche wala button ho to file ko mat chhedo, naya message bhejo."""
     try:
         await q.answer()
     except Exception:
         pass
     m = q.message
-    try:
-        if m.photo or m.document or m.video or m.audio:
-            await q._client.send_message(q.from_user.id, text, reply_markup=markup, disable_web_page_preview=True)
-            if m.photo:
-                await m.delete()
-        else:
-            await m.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
-    except MessageNotModified:
-        pass
+    if m.document or m.video or m.audio or m.photo:
+        await rich.send(q._client, q.from_user.id, text, markup)
+    else:
+        await rich.edit(m, text, markup)
 
 
 async def me_doc(user, ref=None):
@@ -39,13 +34,7 @@ async def me_doc(user, ref=None):
 
 
 async def home(client, user, u):
-    text, markup = ui.home_text(user.first_name, u.get("pu") or 0), ui.home_kb(is_owner(user.id))
-    if config.START_PIC:
-        try:
-            return await client.send_photo(user.id, config.START_PIC, caption=text, reply_markup=markup)
-        except Exception:
-            pass
-    return await client.send_message(user.id, text, reply_markup=markup, disable_web_page_preview=True)
+    return await rich.send(client, user.id, ui.home_text(user.first_name, u.get("pu") or 0), ui.home_kb(is_owner(user.id)))
 
 
 @Client.on_message(filters.command("start") & filters.private)
@@ -84,13 +73,15 @@ async def start_cmd(client, message):
     if arg.startswith("c_"):
         return await redeem(client, user.id, arg[2:])
     if arg == "prem":
-        return await message.reply(ui.premium_text(u), reply_markup=ui.premium_kb(u))
+        return await rich.send(client, user.id, ui.premium_text(u), ui.premium_kb(u))
     if arg == "asb":
         return await message.reply(ui.asb_text(), reply_markup=ui.asb_kb())
     await home(client, user, u)
+    if is_owner(user.id):
+        await jobs.set_commands(client)                    # maalik ke commands tabhi lagte hain jab wo bot khol chuka ho
 
 
-@Client.on_message(filters.command(["help", "premium", "me", "asb", "redeem", "cancel"]) & filters.private)
+@Client.on_message(filters.command(["help", "premium", "plan", "myplan", "me", "asb", "redeem", "cancel", "refer", "alerts", "request", "top", "trending", "new"]) & filters.private)
 async def simple_cmds(client, message):
     user = message.from_user
     if not user:
@@ -99,8 +90,21 @@ async def simple_cmds(client, message):
     _new, u = await me_doc(user)
     if cmd == "help":
         await message.reply(ui.HELP, reply_markup=ui.kb(ui.group_btn(), ui.BACK))
-    elif cmd == "premium":
-        await message.reply(ui.premium_text(u), reply_markup=ui.premium_kb(u))
+    elif cmd in ("premium", "plan", "myplan"):
+        await rich.send(client, user.id, ui.premium_text(u), ui.premium_kb(u))
+    elif cmd == "refer":
+        await message.reply(*refer_page(user, u)) if S["refer"] else await message.reply("Ye abhi band hai.")
+    elif cmd == "alerts":
+        await message.reply(*alerts_page(user, u))
+    elif cmd == "request":
+        if not S["reqon"]:
+            return await message.reply("Request abhi band hai.")
+        if len(message.command) > 1:
+            return await message.reply(await save_request(client, user, message.text.split(None, 1)[1]), reply_markup=ui.kb(ui.BACK))
+        wait.ask(user.id, "req")
+        await message.reply("📝 File ka poora naam likh kar bhejo.")
+    elif cmd in ("top", "trending", "new"):
+        await browse(client, message, user, cmd)
     elif cmd == "asb":
         await message.reply(ui.asb_text(), reply_markup=ui.asb_kb())
     elif cmd == "cancel":
@@ -112,6 +116,45 @@ async def simple_cmds(client, message):
         await message.reply("🎟 Apna gift code likh kar bhejo.")
     else:
         await message.reply(account_text(user, u), reply_markup=account_kb(u))
+
+
+# ───────── trending / nayi files ─────────
+async def listing(kind, uid, pm):
+    """Wapas: (text, buttons) — kind: top / new"""
+    if not S["trend"]:
+        return "Ye abhi band hai.", None
+    files = await (db.newest(40) if kind == "new" else db.top(20))
+    if not files:
+        return ("Abhi koi file nahi hai." if kind == "new" else "🔥 Is hafte abhi kisi ne file nahi li. Pehle aap lo 🙂"), None
+    s = results.make(files, "🆕 Nayi files" if kind == "new" else "🔥 Is hafte ki sabse pasand", uid, pm=pm, plain=True)
+    return results.view(s)
+
+
+async def browse(client, message, user, cmd):
+    pm = message.chat.id == user.id
+    if not pm and not await rush.line.enter(message.chat.id):
+        return
+    text, markup = await listing("new" if cmd == "new" else "top", user.id, pm)
+    k = await rich.send(client, message.chat.id, text, markup, reply_to=None if pm else message.id)
+    if not pm:
+        await access.later_delete(message.chat.id, [k.id], S["delmin"])
+
+
+@Client.on_message(filters.command(["top", "trending", "new", "request"]) & filters.group)
+async def group_cmds(client, message):
+    user = message.from_user
+    if not user or not S.group_ok(message.chat.id):
+        return
+    if message.command[0].lower() != "request":
+        return await browse(client, message, user, message.command[0].lower())
+    if len(message.command) < 2 or not S["reqon"]:
+        text = "Aise likho: <code>/request file ka naam</code>" if S["reqon"] else "Request abhi band hai."
+    else:
+        text = await save_request(client, user, message.text.split(None, 1)[1])
+        if not await db.user(user.id):
+            text += "\n\n👉 Khabar paane ke liye bot ko ek baar Start karo."
+    k = await message.reply(text, reply_markup=ui.kb([ui.u("🤖 Bot kholo", deep("home"))]))
+    await access.later_delete(message.chat.id, [k.id], 2)
 
 
 @Client.on_message(filters.command(["help", "asb"]) & filters.group)
@@ -166,11 +209,13 @@ async def redeem(client, uid, code):
 
 
 # ───────── buttons ─────────
-@Client.on_callback_query(filters.regex(r"^(home|help|prem|me|refer|code|alerts|asb|asb_new|req|trial|x)$"))
+@Client.on_callback_query(filters.regex(r"^(home|help|prem|me|refer|code|alerts|asb|asb_new|req|trial|top|new|sp|x)$"))
 async def menu_btn(client, q):
     user, what = q.from_user, q.data
     if what == "x":
         return await q.answer()
+    if what == "sp":
+        return await q.answer("👑 Stream aur Download Premium me hai.\n\nYe file aap Telegram me hi chala aur save kar sakte ho.", show_alert=True)
     _new, u = await me_doc(user)
     if what == "home":
         wait.drop(user.id)
@@ -186,20 +231,22 @@ async def menu_btn(client, q):
         return await client.send_message(user.id, ui.asb_text(), reply_markup=ui.asb_kb())
     if what == "me":
         return await show(q, account_text(user, u), account_kb(u))
+    if what in ("top", "new"):
+        await q.answer()
+        text, markup = await listing(what, user.id, True)
+        return await rich.send(client, user.id, text, markup)
     if what == "refer":
         if not S["refer"]:
             return await q.answer("Ye abhi band hai.", show_alert=True)
-        link, n = deep(f"r_{user.id}"), u.get("refs") or 0
-        need = access.REF_NEED - n % access.REF_NEED
-        return await show(q, f"👥 <b>Dost lao, Premium free pao</b>\n\nHar <b>{access.REF_NEED} dost</b> par <b>{access.REF_DAYS} din</b> Premium.\n"
-                             f"Dost tab gina jata hai jab wo channel join karke 1 file le.\n\n✅ Ab tak: <b>{n}</b>\n🎯 Agle inaam me: <b>{need}</b> baaki\n\n🔗 Aapka link:\n<code>{link}</code>",
-                          ui.kb([ui.u("📤 Dost ko bhejo", "https://t.me/share/url?url=" + ui.quote(link) + "&text=" + ui.quote("Is bot se file turant milti hai, try karo"))], [ui.b("⬅️ Wapas", "prem")]))
+        return await show(q, *refer_page(user, u))
     if what == "code":
         wait.ask(user.id, "code")
         return await show(q, "🎟 <b>Gift code</b>\n\nApna code likh kar bhejo.", ui.kb([ui.b("⬅️ Wapas", "prem")]))
     if what == "alerts":
-        return await alerts_page(q, u)
+        return await show(q, *alerts_page(user, u))
     if what == "req":
+        if not S["reqon"]:
+            return await q.answer("Request abhi band hai.", show_alert=True)
         wait.ask(user.id, "req")
         return await show(q, "📝 <b>Request</b>\n\nFile ka poora naam likh kar bhejo.\nJaise: <code>ASB Film 2026 Hindi</code>\n\nFile aate hi main khud bata dunga.", ui.kb(ui.BACK))
     if what == "trial":
@@ -213,14 +260,23 @@ async def menu_btn(client, q):
         return await show(q, "🎉 <b>1 din Premium chalu!</b>\n\n" + ui.premium_text(u), ui.premium_kb(u))
 
 
-async def alerts_page(q, u):
+def refer_page(user, u):
+    link, n = deep(f"r_{user.id}"), u.get("refs") or 0
+    done = n % access.REF_NEED
+    return (f"👥 <b>Dost lao, Premium free pao</b>\n\nHar <b>{access.REF_NEED} dost</b> par <b>{access.REF_DAYS} din</b> Premium.\n\n"
+            f"{'🟢' * done}{'⚪' * (access.REF_NEED - done)}  {done}/{access.REF_NEED}\n✅ Ab tak kul: <b>{n}</b>\n\n"
+            f"<i>Dost tab gina jata hai jab wo channel join karke 1 file le.</i>\n\n🔗 Aapka link:\n<code>{link}</code>",
+            ui.kb([rich.blue(ui.u("📤 Dost ko bhejo", "https://t.me/share/url?url=" + ui.quote(link) + "&text=" + ui.quote("Is bot se file turant milti hai, try karo")))], [ui.b("⬅️ Wapas", "prem")]))
+
+
+def alerts_page(user, u):
     al = u.get("al") or []
-    if not premium({**u, "_id": q.from_user.id}):
-        return await show(q, "🔔 <b>Alert</b>\n\nFile ka naam save karo, aate hi main bata dunga. Ye Premium me milta hai.", ui.kb([ui.b("👑 Premium dekho", "prem")], ui.BACK))
-    wait.ask(q.from_user.id, "alert")
-    return await show(q, "🔔 <b>Aapke alert</b>\n\n" + ("\n".join("• " + T.esc(a["n"]) for a in al) or "Abhi koi nahi.") +
-                      "\n\n➕ Naya jodne ke liye file ka naam likh kar bhejo (max 20).",
-                      ui.kb(*[[ui.b("❌ " + a["n"][:40], f"al|{i}")] for i, a in enumerate(al)], [ui.b("⬅️ Wapas", "prem")]))
+    if not premium({**u, "_id": user.id}):
+        return "🔔 <b>Alert</b>\n\nFile ka naam save karo, aate hi main bata dunga. Ye Premium me milta hai.", ui.kb([ui.b("👑 Premium dekho", "prem")], ui.BACK)
+    wait.ask(user.id, "alert")
+    return ("🔔 <b>Aapke alert</b>\n\n" + ("\n".join("• " + T.esc(a["n"]) for a in al) or "Abhi koi nahi.") +
+            "\n\n➕ Naya jodne ke liye file ka naam likh kar bhejo (max 20).",
+            ui.kb(*[[ui.b("❌ " + a["n"][:40], f"al|{i}")] for i, a in enumerate(al)], [ui.b("⬅️ Wapas", "prem")]))
 
 
 @Client.on_callback_query(filters.regex(r"^al\|\d+$"))
@@ -231,7 +287,7 @@ async def alert_del(client, q):
     if i < len(al):
         al.pop(i)
         await db.set_user(q.from_user.id, al=al, alw=sorted({w for a in al for w in a["w"]}))
-    await alerts_page(q, {**u, "al": al})
+    await show(q, *alerts_page(q.from_user, {**u, "al": al}))
 
 
 @Client.on_callback_query(filters.regex(r"^buy\|\d+$"))
@@ -253,6 +309,11 @@ async def joined_btn(client, q):
     user, payload = q.from_user, q.data[2:]
     if not await access.is_member(client, user.id, fresh=True):
         return await q.answer("❌ Abhi channel join nahi hua. Pehle join karo, phir ye dabao.", show_alert=True)
+    u = await db.user(user.id)
+    await db.users.update_one({"_id": user.id}, {"$unset": {"pend": 1}})
+    last = (u.get("h") or [{}])[-1]
+    if last.get("i") == payload[2:] and time.time() - last.get("at", 0) < 60:
+        return await q.answer("✅ File aa chuki hai, neeche dekho.")
     await q.answer("✅ Shukriya!")
     try:
         await q.message.delete()
@@ -335,10 +396,9 @@ async def pm_text(client, message):
         al.append({"n": " ".join(message.text.split())[:60], "w": p["w"]})
         await db.set_user(user.id, al=al, alw=sorted({w for a in al for w in a["w"]}))
         return await message.reply(f"🔔 Alert lag gaya: <b>{T.esc(al[-1]['n'])}</b>\nFile aate hi khabar dunga.", reply_markup=ui.kb([ui.b("🔔 Saare alert", "alerts")]))
-    if not prem:
+    if not prem and not S["pm_free"]:
         return await message.reply("🔎 File <b>group me</b> naam likh kar dhoondo.\n👑 Bot ke andar search Premium me milti hai.", reply_markup=ui.kb(ui.group_btn(), [ui.b("👑 Premium dekho", "prem")]))
     q, s = await results.find(message.text, user.id, pm=True)
     if not s:
-        return await message.reply("😕 Ye file nahi mili. Spelling dekh lo, ya request bhej do.", reply_markup=ui.kb([ui.b("📝 Iski request bhejo", results.ask_key(message.text))]))
-    text, markup = results.view(s)
-    await message.reply(text, reply_markup=markup)
+        return await rich.send(client, user.id, *await results.nothing(q, message.text))
+    await rich.send(client, user.id, *results.view(s))

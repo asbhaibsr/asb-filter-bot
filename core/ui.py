@@ -9,8 +9,9 @@ from urllib.parse import quote
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 import config
+from core.rich import blue, green
 from core.state import S, bot
-from core.text import esc, size, span
+from core.text import esc, nice, size, span
 
 
 def b(text, data):
@@ -29,42 +30,48 @@ BACK = [b("⬅️ Wapas", "home")]
 
 
 def group_btn(text="🔎 Group me search karo"):
-    return [u(text, bot.group_link)] if bot.group_link else []
+    return [blue(u(text, bot.group_link))] if bot.group_link else []
+
+
+def minutes(n):
+    return f"{n} minute" if n < 60 else ("1 ghante" if n == 60 else f"{n // 60} ghante")
 
 
 def home_text(user_name, prem_until=0):
-    p = f"\n👑 Premium: <b>{span(prem_until - time.time())}</b> baaki\n" if prem_until > time.time() else ""
-    return (f"👋 <b>Salam {esc(user_name)}!</b>\n{p}\n"
-            "Main <b>ASB Filter Bot</b> hoon. File aise milegi:\n\n"
-            "1️⃣ Group me file ka naam likho\n"
+    p = f"👑 Premium: <b>{span(prem_until - time.time())}</b> baaki\n\n" if prem_until > time.time() else ""
+    where = "Group me ya yahin" if p or S["pm_free"] else "Group me"
+    return (f"👋 <b>Salam {esc(user_name)}!</b>\n\n{p}"
+            f"1️⃣ {where} file ka naam likho\n"
             "2️⃣ Result me apni file dabao\n"
             "3️⃣ File yahan aa jayegi\n\n"
-            "👇 Neeche se shuru karo")
+            "Bas itna hi. Shuru karo 👇")
 
 
 def home_kb(owner=False):
     return kb(group_btn(),
-              [b("👑 Premium", "prem"), b("👤 Mera account", "me")],
-              [b("📝 Request", "req"), b("❓ Madad", "help")],
+              [b("🔥 Trending", "top"), b("🆕 Nayi files", "new")] if S["trend"] else [],
+              [green(b("👑 Premium", "prem")), b("👤 Mera account", "me")],
+              [b("📝 Request", "req"), b("❓ Madad", "help")] if S["reqon"] else [b("❓ Madad", "help")],
               [b("🎁 ASB Rewards", "asb")],
               [b("🛠 Admin panel", "adm")] if owner else [])
 
 
 HELP = ("❓ <b>Madad</b>\n\n"
-        "🔎 <b>File kaise dhoondhu?</b>\nGroup me sirf naam likho, saath me saal, quality ya bhasha bhi likh sakte ho:\n<code>asb film 2026 hindi 720p</code>\n\n"
+        "🔎 <b>File kaise dhoondhu?</b>\nGroup me naam likho. Saal, bhasha, quality bhi likh sakte ho:\n<code>asb film 2026 hindi 720p</code>\n\n"
         "📺 <b>Web series?</b>\n<code>naam s01e07</code> ya <code>naam season 1</code>\n\n"
-        "🔗 <b>Shortlink kyu aata hai?</b>\nEk baar pura karo, phir 24 ghante tak saari files seedhi milti hain.\n\n"
-        "⏳ <b>File gayab ho gayi?</b>\nFree me file thodi der baad delete hoti hai. Aate hi Saved Messages me bhej lo.\n\n"
-        "▶️ <b>Stream nahi chal raha?</b>\nPage par VLC ya MX Player wala button dabao.\n\n"
-        "👑 <b>Ye sab nahi karna?</b> Premium me shortlink, channel join aur delete kuch nahi.")
+        "🔗 <b>Shortlink kyu?</b>\nEk baar poora karo, phir kai ghante saari files seedhi.\n\n"
+        "⏳ <b>File gayab ho gayi?</b>\nFree me file thodi der baad hat jati hai. Aate hi Saved Messages me bhej lo.\n\n"
+        "📋 <b>Commands</b>\n"
+        "/request naam: file mangao\n/top: is hafte ki pasand\n/new: nayi files\n/premium: plan dekho\n/refer: dost lao, premium pao\n"
+        "/alerts: file aate hi khabar\n/redeem code: gift code\n/me: mera account\n/asb: ASB Rewards, Games, Links")
 
 PREMIUM_POINTS = ("🚀 Shortlink nahi, file seedhi\n"
                   "📢 Channel join zaroori nahi\n"
                   "🔎 Bot ke andar bhi search\n"
                   "♾ File delete nahi hoti\n"
                   "📦 Poora season ek click me\n"
-                  "▶️ Stream aur download me pehla number\n"
-                  "⏰ Stream link 24 ghante (free me 3)\n"
+                  "▶️ Browser me Stream aur Download\n"
+                  "⚡ Bheed me aapki search pehle\n"
                   "📝 Request sabse upar, aate hi message\n"
                   "🔔 Naam save karo, file aate hi khabar")
 
@@ -79,7 +86,7 @@ def premium_text(doc):
 
 
 def premium_kb(doc):
-    row = [b(f"{d} din", f"buy|{d}") for d, _p in S["plans"]]
+    row = [green(b(f"{d} din", f"buy|{d}")) for d, _p in S["plans"]]
     return kb(*[row[i:i + 3] for i in range(0, len(row), 3)],
               [b("🎁 1 din free try karo", "trial")] if S["trial"] and not doc.get("tr") and not (doc.get("pu") or 0) > time.time() else [],
               [b("👥 Dost lao, free pao", "refer")] if S["refer"] else [],
@@ -89,7 +96,7 @@ def premium_kb(doc):
 
 def buy_kb(uid, days, price):
     text = quote(f"ASB Filter Bot Premium chahiye\nPlan: {days} din ({price})\nMeri ID: {uid}")
-    return kb([u(f"✉️ @{config.OWNER_USERNAME} ko message karo", f"https://t.me/{config.OWNER_USERNAME}?text={text}")],
+    return kb([blue(u(f"✉️ @{config.OWNER_USERNAME} ko message karo", f"https://t.me/{config.OWNER_USERNAME}?text={text}"))],
               [b("⬅️ Wapas", "prem")])
 
 
@@ -109,53 +116,48 @@ def asb_kb(back=True):
 
 
 def join_kb(payload):
-    return kb([u("📢 Channel join karo", bot.join_link or config.CHANNEL_LINK)],
-              [b("✅ Join kar liya", f"j|{payload}")],
+    return kb([blue(u("📢 Channel join karo", bot.join_link or config.CHANNEL_LINK))],
+              [green(b("✅ Join kar liya", f"j|{payload}"))],
               [b("👑 Join nahi karna? Premium", "prem")])
 
 
-JOIN_TEXT = ("📢 <b>Pehle channel join karo</b>\n\n"
-             "1️⃣ Neeche wala button dabao aur join karo\n"
-             "2️⃣ Wapas aakar <b>Join kar liya</b> dabao\n\n"
-             "File turant mil jayegi.")
+JOIN_TEXT = ("📢 <b>Bas channel join karo</b>\n\n"
+             "Neeche wala button dabao aur join karo. File yahan <b>khud aa jayegi</b>.\n\n"
+             "Na aaye to <b>Join kar liya</b> dabao.")
 
 
 def verify_text(hours):
-    return ("🔗 <b>Bas ek link baaki hai</b>\n\n"
+    return ("🔗 <b>File taiyaar hai, bas ek link baaki</b>\n\n"
             "1️⃣ <b>Link kholo</b> dabao\n"
             "2️⃣ Page par captcha bharo aur aage badho\n"
-            "3️⃣ Aap wapas yahan aaoge aur file mil jayegi\n\n"
-            f"✅ Ek baar karne par <b>{hours} ghante</b> tak saari files seedhi.")
+            "3️⃣ Aakhri button aapko yahan le aayega, file khud aa jayegi\n\n"
+            f"✅ Ek baar karo, <b>{hours} ghante</b> tak koi link nahi.")
 
 
 def verify_kb(link):
-    return kb([u("🔗 Link kholo", link)], [b("👑 Link nahi karna? Premium", "prem")])
+    return kb([blue(u("🔗 Link kholo", link))],
+              [u("🎥 Kaise karein? Video dekho", S["tut"])] if S["tut"] else [],
+              [green(b("👑 Link nahi karna? Premium", "prem"))])
 
 
-def file_label(d):
-    """Search ke button par likha hua."""
-    bits = [size(d.get("z"))]
-    if d.get("s") is not None and d.get("e") is not None:
-        bits.append(f"S{d['s']:02d}E{d['e']:02d}")
-    elif d.get("s") is not None:
-        bits.append(f"S{d['s']:02d}")
+def file_label(d, most=62, title=True):
+    """Search ke button par likha hua: 'ASB Film 2026 • 720p • Hindi • 1.2 GB'"""
+    bits = [nice(d) + (f" {d['y']}" if d.get("y") else "")] if title else []
+    if d.get("s") is not None:
+        bits.append(f"S{d['s']:02d}" + (f"E{d['e']:02d}" if d.get("e") is not None else ""))
+    elif d.get("e") is not None:
+        bits.append(f"E{d['e']:02d}")
     if d.get("q"):
         bits.append(d["q"])
-    return ("🎬 " + " • ".join(bits) + " • " + d.get("name", ""))[:62]
+    if d.get("l"):
+        bits.append("+".join(x.replace(" Audio", "") for x in d["l"][:2]))
+    tail = " • " + size(d.get("z"))
+    if not bits:
+        bits.append(d.get("name", "File"))
+    return " • ".join(bits)[:most - len(tail)] + tail
 
 
-def result_text(q, fixed, total, page, pages, who, picked, dele):
-    t = f"🔎 <b>{esc(fixed or q)}</b>\n"
-    if fixed:
-        t += f"✏️ <i>{esc(q)}</i> ki jagah ye dikha raha hoon\n"
-    t += f"📁 {total} file" + (f" · page {page}/{pages}" if pages > 1 else "")
-    on = [str(v) if k != "s" else f"Season {v}" for k, v in picked.items() if v is not None]
-    if on:
-        t += "\n🎚 " + " · ".join(esc(x) for x in on)
-    if who:
-        t += f"\n🙋 {who}"
-    t += "\n\n👇 Apni file dabao"
-    if dele:
-        t += f"\n⏳ Ye list {dele} minute me hat jayegi"
-    return t
-
+def file_labels(docs, most=62, title=True):
+    """Poore page ke naam. Do file bilkul ek jaisi dikhen to unka poora naam likho."""
+    got = [file_label(d, most, title) for d in docs]
+    return [g if got.count(g) == 1 else (size(d.get("z")) + " • " + d.get("name", ""))[:most] for g, d in zip(got, docs)]

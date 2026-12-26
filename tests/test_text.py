@@ -50,6 +50,11 @@ def test_spelling():
     assert v.repair(["zzzqqq"]) == ([], ["zzzqqq"])
 
 
+def test_nice():
+    for n, want in (("ASB Film 2 2026 Hindi 720p.mkv", "ASB Film 2"), ("asb.film.2026.mkv", "Asb Film"), ("Spider-Man Kahani 2026.mkv", "Spider-Man Kahani"), ("1920 (2008) 480p.mkv", "1920"), ("Safar S01E02.mkv", "Safar")):
+        assert T.nice(T.parse_file(n)) == want, (n, T.nice(T.parse_file(n)))
+
+
 def test_small():
     assert T.size(1503238553) == "1.4 GB" and T.size(734003200) == "700 MB"
     assert T.file_key("A.B mkv", 5) == T.file_key("a b MKV", 5) != T.file_key("a b mkv", 6)

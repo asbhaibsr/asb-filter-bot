@@ -7,11 +7,11 @@ import re
 import time
 
 from pyrogram import Client, filters
-from pyrogram.errors import MessageNotModified
+from pyrogram.types import InlineQueryResultArticle, InputTextMessageContent
 
-from core import access, results, ui
+from core import access, results, rich, rush, ui
 from core import text as T
-from core.state import S, bot, is_owner
+from core.state import S, bot, db, is_owner, premium
 
 LINK = re.compile(r"(https?://|www\.|t\.me/|telegram\.me/|@\w{4,})", re.I)
 LAST = {}
@@ -39,21 +39,27 @@ async def group_search(client, message):
     if len(LAST) > 5000:
         LAST.clear()
     LAST[uid] = time.time()
+    chat = message.chat.id
     q, s = await results.find(text, uid, who=user.mention if user else "")
     if q["chat"] or not q["w"]:
         return
-    if s:
-        out, markup = results.view(s)
-        k = await message.reply(out, reply_markup=markup, disable_web_page_preview=True, quote=True)
-        return await access.later_delete(message.chat.id, [k.id], S["delmin"])
-    if len(q["w"]) > 5 and not q["asked"]:                  # lambi baat-cheet par "nahi mila" mat bolo
+    if not s and len(q["w"]) > 5 and not q["asked"]:       # lambi baat-cheet par "nahi mila" mat bolo
         return
-    k = await message.reply(f"😕 <b>{T.esc(text[:60])}</b> nahi mila.\n\n✏️ Spelling Google par dekh lo\n📝 Ya request bhej do, aate hi khabar milegi", quote=True,
-                            reply_markup=ui.kb([ui.u("✏️ Spelling dekho", "https://www.google.com/search?q=" + ui.quote(text[:60] + " movie")), ui.b("📝 Request bhejo", results.ask_key(text))]))
-    await access.later_delete(message.chat.id, [k.id], 2)
+    vip = False
+    if rush.line.busy(chat):                               # bheed: line me lagao, aur user ko dikhao ki dekh liya
+        vip = premium({**await db.user(uid), "_id": uid}) if uid else False
+        try:
+            await client.send_reaction(chat, message.id, emoji="👀")
+        except Exception:
+            pass
+    if not await rush.line.enter(chat, vip):
+        return
+    out, markup = results.view(s) if s else await results.nothing(q, text)
+    k = await rich.send(client, chat, out, markup, reply_to=message.id)
+    await access.later_delete(chat, [k.id], S["delmin"] if s else 2)
 
 
-@Client.on_callback_query(filters.regex(r"^s\|[0-9a-f]{8}\|[mpqls]\|"))
+@Client.on_callback_query(filters.regex(r"^s\|[0-9a-f]{8}\|[mpnlqsey]\|"))
 async def search_btn(client, q):
     _s, sid, what, val = q.data.split("|", 3)
     s = results.LIVE.get(sid)
@@ -61,12 +67,34 @@ async def search_btn(client, q):
         return await q.answer("⌛ Ye list purani ho gayi. Naam dobara likho.", show_alert=True)
     if s["uid"] and s["uid"] != q.from_user.id:
         return await q.answer("Ye kisi aur ki search hai. Aap apna naam likho 🙂", show_alert=True)
-    text, markup = results.press(s, what, val)
-    try:
-        await q.message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
-    except MessageNotModified:
-        pass
     await q.answer()
+    await rich.edit(q.message, *results.press(s, what, val))
+
+
+@Client.on_callback_query(filters.regex(r"^dy\|\w+$"))
+async def did_you_mean(client, q):
+    text = results.ASKED.get(q.data[3:])
+    pm = q.message.chat.id == q.from_user.id
+    _q, s = await results.find(text or "", q.from_user.id, who="" if pm else q.from_user.mention, pm=pm)
+    if not s:
+        return await q.answer("⌛ Ye purana ho gaya. Naam dobara likho.", show_alert=True)
+    await q.answer()
+    await rich.edit(q.message, *results.view(s))
+
+
+@Client.on_inline_query()
+async def inline(client, iq):
+    """Kisi bhi chat me: @bot naam (BotFather me inline on hona chahiye)"""
+    text = (iq.query or "").strip()
+    rows = []
+    if S["inline"] and not S["maint"] and len(text) >= 2:
+        _q, s = await results.find(text, iq.from_user.id)
+        for d in (s["files"][:20] if s else []):
+            about = " · ".join(x for x in (T.size(d.get("z")), d.get("q"), ", ".join(d.get("l") or [])) if x)
+            rows.append(InlineQueryResultArticle(title=d["name"][:100], description=about, id=d["_id"],
+                                                 input_message_content=InputTextMessageContent(f"🎬 <b>{T.esc(d['name'])}</b>\n💾 {T.esc(about)}", disable_web_page_preview=True),
+                                                 reply_markup=ui.kb([ui.u("📥 File lo", access.file_link(d["_id"]))])))
+    await iq.answer(rows, cache_time=30, is_personal=True, switch_pm_text="" if rows else ("Naam likho" if len(text) < 2 else "Nahi mila, request bhejo"), switch_pm_parameter="" if rows else "home")
 
 
 @Client.on_message(filters.new_chat_members & filters.group, group=3)

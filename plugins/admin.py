@@ -10,10 +10,10 @@ import secrets
 import time
 
 from pyrogram import Client, filters
-from pyrogram.errors import FloodWait, InputUserDeactivated, MessageNotModified, PeerIdInvalid, UserIsBlocked
+from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 
 import config
-from core import access, indexer, jobs, stream, ui, wait
+from core import access, indexer, jobs, logs, results, rich, stream, ui, wait
 from core import text as T
 from core.shortlink import clean_site, shorten
 from core.state import CAPTION, S, bot, db, deep
@@ -30,13 +30,7 @@ def onoff(key, text, page):
 
 
 async def put(q, text, markup):
-    try:
-        if q.message.photo:
-            await q._client.send_message(q.from_user.id, text, reply_markup=markup, disable_web_page_preview=True)
-        else:
-            await q.message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
-    except MessageNotModified:
-        pass
+    await rich.edit(q.message, text, markup)
     try:
         await q.answer()
     except Exception:
@@ -46,14 +40,17 @@ async def put(q, text, markup):
 # ───────── pages ─────────
 async def page_home():
     t = await db.today()
-    text = (f"🛠 <b>Admin panel</b>\n\n📅 <b>Aaj</b>\n👤 Naye user: <b>{t.get('users', 0)}</b>\n📥 Files gayi: <b>{t.get('files', 0)}</b>\n🔗 Shortlink poore: <b>{t.get('verify', 0)}</b>\n\n👇 Kya karna hai?")
+    warn = "\n⚠️ Kuch cheez jodni baaki hai: <b>Setup check</b> dabao\n" if bot.bad - {"start"} else ""
+    test = "\n🧪 <b>Aam user ban kar test</b> chalu hai (On / Off me band karo)\n" if S["testme"] else ""
+    text = (f"🛠 <b>Admin panel</b>\n{warn}{test}\n📅 <b>Aaj</b>\n👤 Naye user: <b>{t.get('users', 0)}</b>\n📥 Files gayi: <b>{t.get('files', 0)}</b>\n🔗 Shortlink poore: <b>{t.get('verify', 0)}</b>")
     return text, ui.kb([B("📊 Poori ginti", "a|stats"), B("🩺 Setup check", "a|check")],
+                       [B("📂 Channel / Files", "a|files"), B("🎨 Result ka look", "a|look")],
                        [B("👑 Premium", "a|prem"), B("🎟 Gift code", "a|codes")],
                        [B("🔗 Shortlink", "a|short"), B("📢 Channel join", "a|join")],
+                       [B("⚙️ Saare feature On / Off", "a|set")],
                        [B("📣 Sabko message", "a|cast"), B("📝 Requests", "a|reqs")],
-                       [B("📂 Files", "a|files"), B("🚫 User ban", "a|ban")],
                        [B("📄 Caption", "a|cap"), B("⏳ Delete time", "a|del")],
-                       [B("⚙️ On / Off", "a|set"), B("💾 Backup", "a|backup")])
+                       [B("🚫 User ban", "a|ban"), B("🧾 Galtiyan", "a|logs"), B("💾 Backup", "a|backup")])
 
 
 async def page_stats():
@@ -66,7 +63,7 @@ async def page_stats():
     space = "\n".join(f"• {n}: {c} files, {T.size(b) if b >= 0 else 'nahi khuli'}{' / 512 MB' if b >= 0 else ''}" for n, c, b in rows)
     return (f"📊 <b>Poori ginti</b>\n\n👤 Is bot ke users: <b>{users}</b>\n🟢 24 ghante me aaye: <b>{act}</b>\n👑 Premium: <b>{prem}</b>\n🚫 Ban: {ban} · Bot band kiya: {blk}\n\n"
             f"🗂 Purane bot ke users (safe): <b>{old}</b>\n\n📁 Files: <b>{files}</b>\n{space}" + ("\n⚠️ Band: " + ", ".join(db.dead) if db.dead else "") +
-            f"\n\n▶️ Abhi stream par: {stream.slots.busy()} / {stream.slots.total}\n⏱ Bot {T.span(now - bot.started)} se chalu"), ui.kb([B("🔄 Dobara", "a|stats")], HOME)
+            f"\n\n▶️ Abhi stream par: {stream.slots.busy()} / {stream.slots.total}\n📶 Is mahine stream: {T.size(stream.meter.used)} / 100 GB\n⏱ Bot {T.span(now - bot.started)} se chalu"), ui.kb([B("🔄 Dobara", "a|stats")], HOME)
 
 
 async def page_prem():
@@ -91,27 +88,51 @@ async def page_codes():
 
 async def page_short():
     k = S["sl_api"]
-    return (f"🔗 <b>Shortlink</b>\n\nSite: <code>{T.esc(S['sl_url'])}</code>\nAPI key: <code>{T.esc(k[:4] + '…' + k[-4:] if k else 'khaali')}</code>\nEk baar karne par: <b>{S['vhours']} ghante</b>\n\n"
-            "🟢 On: user link poora karega, phir file\n🔴 Off: channel join ke baad seedhi file"), ui.kb(
-        [onoff("shortlink", "Shortlink", "short")], [B("🌐 Site aur key badlo", "a|sl"), B("⏱ Ghante badlo", "a|vh")], [B("🧪 Test karo", "a|sltest")], HOME)
+    return (f"🔗 <b>Shortlink</b>\n\nSite: <code>{T.esc(S['sl_url'])}</code>\nAPI key: <code>{T.esc(k[:4] + '…' + k[-4:] if k else 'khaali')}</code>\nEk baar karne par: <b>{S['vhours']} ghante</b> free\n"
+            f"Sikhane wali video: {T.esc(S['tut']) if S['tut'] else 'nahi lagi'}\n\n"
+            "🟢 On: user link poora karega, phir file\n🔴 Off: channel join ke baad seedhi file\n\n"
+            "⚡ Jaldi: <code>/shortlink on</code>, <code>/shortlink off</code>, <code>/shortlink site key</code>"), ui.kb(
+        [onoff("shortlink", "Shortlink", "short")], [B("🌐 Site aur key", "a|sl"), B("⏱ Ghante", "a|vh")], [B("🎥 Sikhane wali video", "a|tut"), B("🧪 Test karo", "a|sltest")], HOME)
 
 
 async def page_join():
     return (f"📢 <b>Channel join</b>\n\nChannel: <code>{S['join_ch']}</code>\nLink: {T.esc(bot.join_link or 'abhi nahi bana (bot ko admin banao)')}\n\n"
-            "“Request wala” on karoge to user ki join request bhejte hi file mil jayegi. Request aap channel me accept karte ho."), ui.kb(
-        [onoff("join", "Join zaroori", "join")], [onoff("join_req", "Request wala", "join")], [B("✏️ Channel badlo", "a|jch")], HOME)
+            "✅ Join karte hi file user ke paas khud pahunch jati hai.\n\n"
+            "<b>Request wala:</b> user sirf join request bheje to bhi file mil jaye.\n<b>Khud accept:</b> request bot apne aap accept kare."), ui.kb(
+        [onoff("join", "Join zaroori", "join")], [onoff("join_req", "Request wala", "join"), onoff("approve", "Khud accept", "join")], [B("✏️ Channel badlo", "a|jch")], HOME)
 
 
 async def page_files():
-    st, (rows) = indexer.state, await db.stats()
-    n = sum(r[1] for r in rows)
-    if st["on"]:
-        s = f"⏳ Padh raha hoon… message no. {st['at']}\n📥 Mili: {st['seen']} · nayi: {st['saved']}"
-    elif st["error"]:
-        s = "⚠️ Ruk gaya. Bot ko file channel me admin banao, phir “Nayi files dekho” dabao."
-    else:
-        s = "✅ Channel poora padha hua hai" + (f" ({T.span(time.time() - st['done'])} pehle)" if st["done"] else "")
-    return f"📂 <b>Files</b>\n\nKul: <b>{n}</b>\n{s}\n\nChannel me nayi file daalte hi khud jud jati hai.", ui.kb([B("🔄 Dekho kahan tak hua", "a|files")], [B("➕ Nayi files dekho", "a|idx")], [B("♻️ Shuru se poora padho", "a|idxall")], HOME)
+    st = indexer.state
+    lines, btn = [], []
+    for ch in S["channels"]:
+        n, at = await db.channel_count(ch), await db.get_meta(f"indexed:{ch}")
+        try:
+            name = (await bot.client.get_chat(ch)).title
+            mark = "✅" if at else "⏳"
+        except Exception:
+            name, mark = str(ch), "❌ admin nahi"
+        lines.append(f"{mark} <b>{T.esc(name)}</b>: {n:,} files")
+        if len(S["channels"]) > 1:
+            btn.append([B(f"❌ {name[:30]} hatao", f"cx|{ch}")])
+    text = "📂 <b>Channel / Files</b>\n\n" + "\n".join(lines) + "\n\n"
+    text += (indexer.progress() if st["on"] else "Channel me nayi file daalte hi khud jud jati hai.") + "\n\n➕ <b>Naya channel jodna:</b> bot ko us channel me admin banao, ya wahan ka koi message mujhe forward karo."
+    return text, ui.kb([B("🛑 Rok do", "a|idxstop"), B("🔄 Kahan tak hua", "a|files")] if st["on"] else [B("➕ Nayi files dekho", "a|idx"), B("♻️ Shuru se sab padho", "a|idxall")], *btn, HOME)
+
+
+STYLES = {"button": "🔘 Button", "list": "📃 List", "number": "🔢 Number"}
+
+
+async def page_look():
+    return ("🎨 <b>Result ka look</b>\n\nAbhi search aisi dikhti hai:\n———\n" + results.demo() + "\n———"), ui.kb(
+        [B(("✅ " if S["rstyle"] == k else "") + v, f"v|rstyle|{k}") for k, v in STYLES.items()],
+        [onoff("card", "Info card", "look"), onoff("fbtn", "Filter button", "look")], [onoff("sendall", "Sab ek saath", "look"), onoff("timing", "Kitne second", "look")],
+        [onoff("padbtn", "Premium button", "look"), onoff("spell", "Spelling sudharo", "look")], [B(("🟢 " if S["color"] else "🔴 ") + "Rang wale button", "a|color")], HOME)
+
+
+async def page_logs():
+    rows = list(logs.LINES)[-8:]
+    return "🧾 <b>Aakhri galtiyan</b>\n\n" + ("\n\n".join(f"<code>{T.esc(x[-330:])}</code>" for x in rows) or "✅ Koi galti nahi."), ui.kb([B("🔄 Dobara", "a|logs"), B("🧹 Saaf karo", "a|logclear")], HOME)
 
 
 async def page_reqs():
@@ -123,8 +144,15 @@ async def page_reqs():
 
 
 async def page_set():
-    return ("⚙️ <b>On / Off</b>\n\n▶️ Stream: file ke saath Stream / Download button\n🔒 Forward band: free wale file aage nahi bhej payenge\n🛡 Group commands: ban, mute, warn, welcome, rules…\n🛠 Bot band: sirf aap use kar paoge"), ui.kb(
-        [onoff("stream", "Stream / Download", "set")], [onoff("protect", "Forward band", "set")], [onoff("rose", "Group commands", "set")], [onoff("maint", "Bot band (kaam chal raha hai)", "set")], HOME)
+    return ("⚙️ <b>Saare feature On / Off</b>\n\n"
+            "▶️ <b>Stream:</b> Stream / Download button\n🆓 <b>Stream free ko bhi:</b> off = sirf premium (Koyeb ki 100 GB had bachti hai)\n📶 <b>95 GB par rok:</b> had se pehle stream band\n"
+            "🔎 <b>Bot me search free:</b> free user bhi bot ke andar search kare\n🌍 <b>Inline:</b> kisi bhi chat me @bot naam\n🔥 <b>Trending / Nayi:</b> /top aur /new\n"
+            "🔒 <b>Forward band:</b> free wali file aage nahi jayegi\n🛡 <b>Group commands:</b> ban, mute, warn, rules…\n"
+            "🧪 <b>Aam user test:</b> aapko bhi join aur shortlink aayega\n🛠 <b>Bot band:</b> sirf aap use kar paoge"), ui.kb(
+        [onoff("stream", "Stream", "set"), onoff("stream_free", "Stream free ko bhi", "set")], [onoff("bwcap", "95 GB par rok", "set"), onoff("protect", "Forward band", "set")],
+        [onoff("pm_free", "Bot me search free", "set"), onoff("inline", "Inline", "set")], [onoff("trend", "Trending / Nayi", "set"), onoff("reqon", "Request", "set")],
+        [onoff("trial", "1 din trial", "set"), onoff("refer", "Dost lao", "set")], [onoff("rose", "Group commands", "set"), onoff("testme", "Aam user test", "set")],
+        [onoff("maint", "Bot band (kaam chal raha hai)", "set")], HOME)
 
 
 async def page_del():
@@ -146,13 +174,14 @@ async def page_ban():
 
 
 PAGES = {"stats": page_stats, "prem": page_prem, "plist": page_plist, "codes": page_codes, "short": page_short, "join": page_join, "files": page_files,
-         "reqs": page_reqs, "set": page_set, "del": page_del, "cap": page_cap, "ban": page_ban}
+         "reqs": page_reqs, "look": page_look, "logs": page_logs, "set": page_set, "del": page_del, "cap": page_cap, "ban": page_ban}
 ASK = {
     "give": ("adm_give", "➕ <b>Premium do</b>\n\nUser ki ID aur din likho:\n<code>123456789 30</code>\n\n(ID user ke “Mera account” me dikhti hai)", "prem"),
     "take": ("adm_take", "➖ Kiska premium hatana hai? User ki ID likho.", "prem"),
     "plans": ("adm_plans", "💳 <b>Plan badlo</b>\n\nHar line me din aur daam likho:\n<code>7 ₹29\n30 ₹79\n90 ₹199</code>", "prem"),
     "newcode": ("adm_code", "🎟 <b>Naya code</b>\n\nKitne din aur kitne log:\n<code>7 10</code>\n(7 din wala code, 10 log le sakte hain)", "codes"),
     "sl": ("adm_sl", "🌐 Site aur API key ek line me bhejo:\n<code>up.asbrewards.online APIKEY</code>", "short"),
+    "tut": ("adm_tut", "🎥 Shortlink kaise karein, uski video ka link bhejo (YouTube ya Telegram).\nHatana ho to <code>nahi</code> likho.", "short"),
     "vh": ("adm_vh", "⏱ Ek baar shortlink karne par kitne ghante free? (1 se 168)", "short"),
     "jch": ("adm_jch", "✏️ Naye channel ki ID bhejo (jaise <code>-1001234567890</code>).\nPehle bot ko us channel me admin bana dena.", "join"),
     "capset": ("adm_cap", "✏️ Naya caption bhejo. Ye shabd apne aap badal jayenge:\n<code>{name}</code> file ka naam\n<code>{size}</code> size\n<code>{more}</code> quality aur bhasha\n\nBold / link jaisa Telegram me likhoge waisa hi aayega.", "cap"),
@@ -169,7 +198,7 @@ async def admin_cmd(client, message):
     await message.reply(text, reply_markup=markup)
 
 
-@Client.on_callback_query(filters.regex(r"^(adm$|a\||t\||v\||gp\||ga\||rd\||bc\|)"))
+@Client.on_callback_query(filters.regex(r"^(adm$|a\||t\||v\||gp\||ga\||rd\||bc\||ca\||cx\||df\||color\|)"))
 async def admin_btn(client, q):
     if q.from_user.id != config.OWNER_ID:
         return await q.answer("Ye sirf admin ke liye hai.", show_alert=True)
@@ -181,6 +210,8 @@ async def admin_btn(client, q):
     if p[0] == "t":                                        # on / off
         if isinstance(S[p[1]], bool):
             await S.put(p[1], not S[p[1]])
+        if p[1] == "testme" and S["testme"]:
+            await db.set_user(uid, vu=0)
         if p[1] in ("join", "join_req"):
             access.MEMBER.clear()
             try:
@@ -191,6 +222,36 @@ async def admin_btn(client, q):
     if p[0] == "v" and p[1] == "delmin":
         await S.put("delmin", int(p[2]))
         return await put(q, *await page_del())
+    if p[0] == "v" and p[1] == "rstyle" and p[2] in STYLES:
+        await S.put("rstyle", p[2])
+        return await put(q, *await page_look())
+    if p[0] == "color":                                    # test wala rangeen button: dabaya matlab sab chal raha hai
+        await S.put("color", p[1] == "on")
+        await q.answer("🎨 Rang chalu" if S["color"] else "Theek hai, rang band")
+        return await rich.edit(q.message, "🎨 <b>Rang wale button chalu ho gaye.</b>" if S["color"] else "Rang wale button band hain.", ui.kb([B("⬅️ Wapas", "a|look")]))
+    if p[0] == "ca":                                       # channel ka kya karun
+        ch = int(p[2])
+        if p[1] == "join":
+            await S.put("join_ch", ch)
+            access.MEMBER.clear()
+            await jobs.setup_check(client, net=False)
+            return await put(q, "✅ Ab users ye channel join karenge.", ui.kb(HOME))
+        await q.answer("📂 Shuru kar raha hoon…")
+        return start_index(client, q.message, ch)
+    if p[0] == "cx":
+        ch = int(p[1])
+        if len(p) < 3:
+            return await put(q, "❌ Is channel ki files search me nahi dikhengi. (Channel me kuch nahi hatega)\n\nPakka?", ui.kb([rich.red(B("✅ Haan, hatao", f"cx|{ch}|y")), B("⬅️ Wapas", "a|files")]))
+        if ch in S["channels"] and len(S["channels"]) > 1:
+            await S.put("channels", [c for c in S["channels"] if c != ch])
+            await db.drop_channel(ch)
+            for k in ("index", "indexed"):
+                await db.set_meta(f"{k}:{ch}", 0)
+        return await put(q, *await page_files())
+    if p[0] == "df":
+        d = await db.file(p[1])
+        await db.drop_file(p[1])
+        return await put(q, f"✅ List se hata diya: <b>{T.esc(d['name'] if d else 'file')}</b>\n(Channel me file waisi hi hai)", ui.kb(HOME))
     if p[0] == "gp":                                       # "premium chahiye" wale message se ek click
         until = await grant(client, int(p[1]), int(p[2]))
         await q.answer("✅ Premium de diya", show_alert=False)
@@ -233,9 +294,24 @@ async def admin_btn(client, q):
     if what in ("idx", "idxall"):
         if indexer.state["on"]:
             return await q.answer("Pehle se chal raha hai.", show_alert=True)
-        asyncio.ensure_future(indexer.run(client, again=what == "idxall"))
-        await asyncio.sleep(0.3)
+        await q.answer("📂 Shuru…")
+        return start_index(client, q.message, again=what == "idxall")
+    if what == "idxstop":
+        indexer.state["stop"] = True
+        await q.answer("Rok raha hoon…")
+        await asyncio.sleep(1.5)
         return await put(q, *await page_files())
+    if what == "logclear":
+        logs.LINES.clear()
+        return await put(q, *await page_logs())
+    if what == "color":
+        if S["color"]:
+            await S.put("color", False)
+            return await put(q, *await page_look())
+        await q.answer("Test bhej raha hoon…")
+        r = await rich.send(client, uid, "🎨 <b>Rang wale button ka test</b>\n\nNeeche hara, neela aur laal button dikh raha hai?\nHara dabate hi poore bot me rang chalu.",
+                            ui.kb([rich.green(B("✅ Haan, chalu karo", "color|on"))], [rich.blue(B("Ye neela hai", "x")), rich.red(B("❌ Rehne do", "color|off"))]), force=True)
+        return r or await client.send_message(uid, f"❌ Rang wale button nahi ja paye: <b>{T.esc(rich.LAST_ERROR['why'])}</b>")
     if what == "sltest":
         await q.answer("Test kar raha hoon…")
         link, why = await shorten(config.CHANNEL_LINK)
@@ -244,6 +320,38 @@ async def admin_btn(client, q):
         await S.put("caption", CAPTION)
         return await put(q, *await page_cap())
     await q.answer()
+
+
+JOBS = set()
+
+
+def start_index(client, status, only=None, again=False):
+    """Channel padhna shuru, aur usi message me live dikhao kitna hua."""
+    async def go():
+        last = [0.0]
+
+        async def report():
+            if time.time() - last[0] > 4:
+                last[0] = time.time()
+                try:
+                    await status.edit_text(indexer.progress(), reply_markup=ui.kb([B("🛑 Rok do", "a|idxstop")]))
+                except Exception:
+                    pass
+        if only:
+            chat, why = await indexer.connect(client, only)
+            if not chat:
+                return await status.edit_text(f"❌ Ye channel nahi khula <i>({why})</i>.\n\nPehle bot ko us channel me <b>admin</b> banao, phir dobara karo.", reply_markup=ui.kb(HOME))
+        got = await indexer.run(client, again=again, only=chat.id if only else None, report=report)
+        if got is None:
+            return await status.edit_text("⏳ Ek channel pehle se padh raha hoon. Wo khatam hone do.", reply_markup=ui.kb([B("🔄 Kahan tak hua", "a|files")], HOME))
+        text = "\n\n".join(f"❌ <b>{T.esc(n)}</b>: nahi padha <i>({why})</i>\n     👉 Bot ko is channel me admin banao" if why else
+                           f"✅ <b>{T.esc(n)}</b>\n📁 Files mili: <b>{seen:,}</b> · 🆕 Nayi: <b>{new:,}</b>" for n, seen, new, why in got)
+        await status.edit_text(("🛑 <b>Rok diya</b>\n\n" if indexer.state["stop"] else "🎉 <b>Ho gaya!</b>\n\n") + text + "\n\nAb group me naam likh kar dekho.", reply_markup=ui.kb([B("📂 Channel / Files", "a|files")], HOME))
+        bot.bad.add("start")
+        await jobs.heal(client)
+    t = asyncio.ensure_future(go())
+    JOBS.add(t)
+    t.add_done_callback(JOBS.discard)
 
 
 async def grant(client, uid, days):
@@ -274,8 +382,8 @@ async def admin_answer(client, message):
     message.stop_propagation()
 
 
-async def answer(client, message, what):
-    text = (message.text or "").strip()
+async def answer(client, message, what, text=None):
+    text = (text or message.text or "").strip()
     nums = re.findall(r"-?\d+", text)
 
     async def bad(msg, back):
@@ -333,6 +441,15 @@ async def answer(client, message, what):
         except Exception:
             pass
         return await client.send_message(message.from_user.id, "✅ Nayi site lag gayi aur test bhi ho gaya.", reply_markup=ui.kb([B("⬅️ Wapas", "a|short")]))
+    if what == "tut":
+        if text.lower() in ("nahi", "na", "no"):
+            await S.put("tut", "")
+        elif re.match(r"https?://\S+$", text):
+            await S.put("tut", text)
+        else:
+            return await bad("Poora link bhejo, https:// se shuru.", "a|short")
+        t, k = await page_short()
+        return await message.reply("✅ Ho gaya.\n\n" + t, reply_markup=k)
     if what == "vh":
         if len(nums) != 1 or not 1 <= int(nums[0]) <= 168:
             return await bad("1 se 168 ke beech number likho.", "a|short")

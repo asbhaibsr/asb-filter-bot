@@ -10,9 +10,10 @@ import logging
 import time
 
 import aiohttp
+from pyrogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 import config
-from core import access, indexer, ui
+from core import access, indexer, stream, ui
 from core.shortlink import shorten
 from core.state import S, bot, db
 from core.text import esc, span
@@ -107,26 +108,28 @@ async def keep_awake():
                 await r.read()
 
 
-async def setup_check(client):
-    """Har cheez theek hai ya nahi, seedhi list. Wapas: (text, sab theek?)"""
-    rows, ok = [], True
+async def setup_check(client, net=True):
+    """Har cheez theek hai ya nahi, seedhi list. Join / group link bhi yahin taaza hote hain. Wapas: (text, sab theek?)
+    net=False: shortlink ki site par test link mat banao."""
+    rows, bad = [], set()
 
-    def put(good, text, fix=""):
-        nonlocal ok
-        ok = ok and good
+    def put(good, text, fix="", key=""):
+        if not good:
+            bad.add(key or text)
         rows.append(("✅ " if good else "❌ ") + text + ("" if good or not fix else f"\n     👉 {fix}"))
 
     async def admin_in(chat, label):
         try:
             c = await client.get_chat(chat)
-            m = await client.get_chat_member(chat, bot.id)
+            m = await client.get_chat_member(c.id, bot.id)
             good = str(getattr(m.status, "name", m.status)).upper() in ("ADMINISTRATOR", "OWNER")
-            put(good, f"{label}: {esc(c.title)}", "Bot ko yahan admin banao")
+            put(good, f"{label}: {esc(c.title)}", "Bot ko yahan admin banao", f"ch{chat}")
             return c if good else None
-        except Exception:
-            put(False, f"{label} <code>{chat}</code>", "Bot ko yahan admin banao")
+        except Exception as e:
+            put(False, f"{label} <code>{chat}</code>", f"Bot ko yahan admin banao <i>({type(e).__name__})</i>", f"ch{chat}")
 
-    await admin_in(config.FILE_CHANNEL, "File channel")
+    for ch in S["channels"]:
+        await admin_in(ch, "File channel")
     if S["join"]:
         c = await admin_in(S["join_ch"], "Join channel")
         if c:
@@ -144,16 +147,37 @@ async def setup_check(client):
         try:
             bot.group_link = f"https://t.me/{group.username}" if group.username else await invite(client, group.id)
         except Exception:
-            put(False, "Group ka link", "Bot ko group me admin banao")
+            put(False, "Group ka link", "Bot ko group me admin banao", "group")
     else:
-        put(False, "Search group nahi mila", "Bot ko group me jodo aur admin banao, baaki main khud pehchan lunga")
-    put(not db.dead, "Database: " + (f"{len(db.files)} chalu" if not db.dead else "band hai: " + ", ".join(db.dead)), "Bot chalta rahega, ye DB MongoDB par ruki hui hai")
-    if S["shortlink"]:
+        put(False, "Search group nahi mila", "Bot ko group me jodo aur admin banao, baaki main khud pehchan lunga", "group")
+    rows.append(f"✅ Database: {len(db.files)} chalu" + (f" (band: {len(db.dead)}, bot par koi asar nahi)" if db.dead else ""))
+    if S["shortlink"] and net:
         link, why = await shorten(config.CHANNEL_LINK)
-        put(bool(link), "ASB Links shortlink", why)
+        put(bool(link), "ASB Links shortlink", why, "short")
     if S["stream"]:
-        put(bool(config.PUBLIC_URL), "Stream / Download page", "Koyeb me PUBLIC_URL daalo (aapki Koyeb app ka link)")
-    return "🩺 <b>Setup check</b>\n\n" + "\n".join(rows) + ("\n\n🎉 Sab theek hai!" if ok else "\n\nTheek karke /admin → Setup check dobara dabao."), ok
+        put(bool(config.PUBLIC_URL), "Stream / Download page", "Koyeb me PUBLIC_URL daalo (aapki Koyeb app ka link)", "url")
+    bot.bad = bad - {"short", "url"}                      # ye do user ke admin banane se theek nahi hote
+    return "🩺 <b>Setup check</b>\n\n" + "\n".join(rows) + ("\n\n🎉 Sab theek hai!" if not bad else "\n\n❌ wali cheez theek karte hi main khud jaan jaunga."), not bad
+
+
+async def heal(client):
+    """Bot ko baad me admin banaya ho to khud pehchano: link banao aur files padhna shuru karo."""
+    if bot.bad:
+        before = set(bot.bad)
+        await setup_check(client, net=False)
+        if before - bot.bad - {"start"} and not bot.bad:
+            await access.tell_owner(client, "🎉 <b>Sab jud gaya!</b>\nChannel, group aur link, sab theek hai.", reply_markup=ui.kb([ui.b("🛠 Admin panel", "adm")]))
+    for ch in S["channels"]:
+        if f"ch{ch}" not in bot.bad and not indexer.state["on"] and not await db.get_meta(f"indexed:{ch}"):
+            await first_index(client, ch)
+
+
+async def first_index(client, ch):
+    """Channel pehli baar padho aur maalik ko batao."""
+    got = await indexer.run(client, only=ch)
+    if got and not got[0][3]:
+        name, seen, new, _why = got[0]
+        await access.tell_owner(client, f"📂 <b>{esc(name)}</b> poora padh liya!\n📁 Files: <b>{seen:,}</b>\n🆕 Nayi: <b>{new:,}</b>\n\nAb inme se koi bhi group me search hogi.")
 
 
 async def invite(client, chat_id, request=False):
@@ -174,8 +198,30 @@ async def make_join_link(client, chat):
         log.warning("join link: %s", e)
 
 
+USER_CMDS = [("start", "Bot shuru karo"), ("request", "File mangao"), ("top", "Is hafte ki pasand"), ("new", "Nayi files"), ("premium", "Premium plan"),
+             ("refer", "Dost lao, premium pao"), ("alerts", "File aate hi khabar"), ("me", "Mera account"), ("redeem", "Gift code dalo"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
+OWNER_CMDS = [("admin", "Admin panel"), ("index", "Channel ki saari files padho"), ("channels", "Jude hue channel"), ("stats", "Poori ginti"), ("check", "Setup check"),
+              ("addpremium", "ID din: premium do"), ("removepremium", "ID: premium hatao"), ("premiumusers", "Premium list"), ("broadcast", "Sabko message"),
+              ("shortlink", "on / off / site key"), ("requests", "Logon ki request"), ("ban", "ID: user ban"), ("unban", "ID: ban hatao"), ("delfile", "naam: file list se hatao"),
+              ("logs", "Aakhri galtiyan"), ("restart", "Bot dobara chalu")]
+GROUP_CMDS = [("request", "File mangao"), ("top", "Is hafte ki pasand"), ("new", "Nayi files"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
+
+
+async def set_commands(client):
+    """User ko user wale, group me group wale, aur maalik ko sab commands dikhen."""
+    def cmds(rows):
+        return [BotCommand(c, d) for c, d in rows]
+    for rows, scope in ((USER_CMDS, BotCommandScopeAllPrivateChats()), (GROUP_CMDS, BotCommandScopeAllGroupChats()), (OWNER_CMDS + USER_CMDS, BotCommandScopeChat(config.OWNER_ID))):
+        try:
+            await client.set_bot_commands(cmds(rows), scope=scope)
+        except Exception as e:                             # maalik ne abhi /start na kiya ho to uska baad me lagega
+            log.info("commands: %s", type(e).__name__)
+
+
 async def on_start(client):
     """Bot chalu hote hi ek baar."""
+    await set_commands(client)
+    await stream.meter.sync(db)
     text, ok = await setup_check(client)
     last = int(await db.get_meta("boot_at", 0) or 0)
     await db.set_meta("boot_at", int(time.time()))
@@ -183,12 +229,26 @@ async def on_start(client):
         await access.tell_owner(client, "🚀 <b>Bot chalu ho gaya</b>\n\n" + text, reply_markup=ui.kb([ui.b("🛠 Admin panel", "adm")]))
     await old_users_backup(client)
     await db.load_vocab()
-    await indexer.run(client)
+    await heal(client)
+    if not indexer.state["on"]:
+        await indexer.quiet(client)
+
+
+async def bandwidth(client):
+    m = stream.meter
+    await m.sync(db)
+    for gb in (95, 80):
+        if m.used > gb * 1024 ** 3:
+            if await db.get_meta(f"{m.key}:{gb}") is None:
+                await db.set_meta(f"{m.key}:{gb}", 1)
+                await access.tell_owner(client, f"▶️ <b>Stream {gb} GB ho gaya is mahine</b>\nKoyeb free ki had 100 GB hai." + (" Ab stream agle mahine tak ruk gaya. Files Telegram me chalti rahengi." if gb == 95 and S["bwcap"] else ""))
+            break
 
 
 def start_all(client):
     todo = [every(15, deleter, client, first=10), every(1800, reminders, client, first=60), every(6 * 3600, weekly_backup, client, first=900),
-            every(600, keep_awake, first=30), every(6 * 3600, indexer.run, client, first=6 * 3600), once(on_start, client)]
+            every(600, keep_awake, first=30), every(6 * 3600, indexer.quiet, client, first=6 * 3600), every(90, heal, client, first=90),
+            every(60, bandwidth, client, first=60), every(86400, db.clean_top, first=3600), once(on_start, client)]
     return [asyncio.ensure_future(t) for t in todo]
 
 

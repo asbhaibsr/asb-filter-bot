@@ -85,6 +85,36 @@ class Slots:
 slots = Slots()
 
 
+class Meter:
+    """Mahine me kitna data stream hua. Koyeb free me bahar bhejne ki had 100 GB hai."""
+    CAP = 95 * 1024 ** 3
+
+    def __init__(self):
+        self.key, self.used, self.new = self.month(), 0, 0
+
+    @staticmethod
+    def month():
+        return "bw:" + time.strftime("%Y-%m", time.gmtime(time.time() + 19800))
+
+    def add(self, n):
+        self.used += n
+        self.new += n
+
+    def full(self, cap):
+        return cap and self.used >= self.CAP
+
+    async def sync(self, db):
+        """Har minute DB me jodo (restart par ginti na jaye). Naya mahina ho to 0 se."""
+        if self.new:
+            n, self.new = self.new, 0
+            await db.meta.update_one({"_id": self.key}, {"$inc": {"v": n}}, upsert=True)
+        self.key = self.month()
+        self.used = int(await db.get_meta(self.key, 0) or 0) + self.new
+
+
+meter = Meter()
+
+
 class Source:
     """Telegram ke data center se 1 MB ke tukde. Har data center ka ek hi connection baar baar kaam aata hai."""
 

@@ -16,3 +16,4 @@ class Client:
     on_callback_query = _dec("callback")
     on_chat_join_request = _dec("join")
     on_chat_member_updated = _dec("member")
+    on_inline_query = _dec("inline")
