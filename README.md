@@ -6,10 +6,12 @@ Copyright by - @asbhaibsr. Bina ijazat istemal mana hai.
 
 ## Koyeb par chalana
 
-1. Koyeb → **Create Service → GitHub** → `asb-filter-bot` chuno (repo na dikhe to GitHub ki permission me ye repo jodo).
-2. Builder: **Dockerfile** · Instance: **Free** · Port: **8000**
+1. Koyeb → **Create Service → GitHub** → `asb-filter-bot` chuno
+2. Instance: **Free** · Port: **8000** (Builder jo bhi ho, Buildpack ya Dockerfile, dono chalte hain)
 3. Environment variable, bas ek: `BOT_TOKEN` = @BotFather wala token
 4. **Deploy**
+
+**Repo private hai aur Koyeb "not found" bole:** github.com/settings/installations → Koyeb → Configure → Repository access me `asb-filter-bot` jodo → Save. Repo public karne ki zaroorat nahi.
 
 Bot ko in sab me **admin** banao: file channel, join channel, log channel, group.
 Phir bot ko `/start` karo. Wo khud bata dega kya theek hai aur kya baaki hai (`/admin` → Setup check).
