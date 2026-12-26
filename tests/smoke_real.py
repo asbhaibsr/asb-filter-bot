@@ -50,7 +50,7 @@ async def main():
         for g in sorted(c.dispatcher.groups):
             for h in c.dispatcher.groups[g]:
                 if isinstance(h, kind) and await h.check(c, up):
-                    got.append(h.callback.__name__)
+                    got.append(getattr(h, "original_callback", h.callback).__name__)
                     break
         return got
 
@@ -59,7 +59,7 @@ async def main():
         return types.Message(id=1, chat=types.Chat(id=chat or user.id, type=typ, title="G"), from_user=user, text=Str(text), outgoing=False)
     S.v["groups"] = [-1001]
     for cmd, _d in jobs.USER_CMDS:
-        assert [x for x in await who(msg(ali, "/" + cmd), MessageHandler)] in (["start_cmd"], ["simple_cmds"]), cmd
+        assert [x for x in await who(msg(ali, "/" + cmd), MessageHandler)] in (["start_cmd"], ["simple_cmds"]), (cmd, await who(msg(ali, "/" + cmd), MessageHandler))
     for cmd, _d in jobs.OWNER_CMDS:
         assert len(await who(msg(boss, "/" + cmd + " x"), MessageHandler)) == 1, cmd
         assert await who(msg(ali, "/" + cmd + " x"), MessageHandler) == [], cmd
