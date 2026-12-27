@@ -81,7 +81,10 @@ Isi se pakda: khali `ChatPermissions()` pyrofork 2.3.45 me kuch band nahi karta,
 
 ## Test
 
-`python -m pytest tests`
+- `python -m pytest tests` — nakli Telegram par saara bot (tez)
+- `pip install -r requirements.txt pytest` phir `ASB_STUBS=0 python -m pytest tests/real` — **asli pyrofork 2.3.45** ke saath:
+  asli Client, plugin loader, filters, Message / CallbackQuery, aur asli mute / lockdown code (Telegram ko jaane wali request tak).
+  Har command aur har button dabaya jata hai; koi crash ho to test fail. Internet / asli database nahi chahiye.
 
 ## Credit
 

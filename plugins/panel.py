@@ -120,7 +120,8 @@ async def settings_cmd(client, message):
     if not message.from_user or not await gm.is_group_admin(client, message.chat.id, message.from_user.id):
         return await message.reply("Ye command sirf group admin ke liye hai.")
     cfg = await gm.get_chat(message.chat.id)
-    await message.reply(*panel(message.chat.id, cfg, message.chat.title))
+    text, markup = panel(message.chat.id, cfg, message.chat.title)
+    await message.reply(text, reply_markup=markup)              # dhyan: pyrofork me reply() ka doosra hissa "quote" hai, button nahi
 
 
 @Client.on_callback_query(filters.regex(r"^(st|sn|sp|sl|ss|sr)\|-?\d+"))

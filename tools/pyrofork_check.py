@@ -136,5 +136,20 @@ for root, _, files in os.walk(BOT):
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute) and isinstance(n.value.value, ast.Name) and n.value.value.id == "enums":
                 if n.value.attr in enums and n.attr not in enums[n.value.attr]:
                     problems.append(f"{rel}:{n.lineno} enums.{n.value.attr}.{n.attr} nahi")
+# pyrofork me reply()/reply_text() ka doosra hissa "quote" hai: button positional diye to chupchap gayab
+LIM = {"reply": 1, "reply_text": 1, "edit_text": 1, "edit": 1, "send_message": 2, "edit_message_text": 3}
+for root, _, files in os.walk(BOT):
+    if "tests" in root or ".git" in root or "tools" in root:
+        continue
+    for f in files:
+        if f.endswith(".py"):
+            p = os.path.join(root, f)
+            for n in ast.walk(ast.parse(open(p, encoding="utf-8").read())):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in LIM:
+                    rec = n.func.value
+                    if isinstance(rec, ast.Name) and rec.id in ("rich", "promo", "ui", "gm", "db", "S"):
+                        continue
+                    if any(isinstance(a, ast.Starred) for a in n.args) or len(n.args) > LIM[n.func.attr]:
+                        problems.append(f"{os.path.relpath(p, BOT)}:{n.lineno} .{n.func.attr}() me zyada positional (button reply_markup= se do)")
 print("\n".join(sorted(set(problems))) or "sab theek")
 print(len(methods), "methods,", len(classes), "types")

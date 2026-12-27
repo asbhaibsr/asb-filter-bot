@@ -66,7 +66,9 @@ class Msg(Obj):
     def stop_propagation(self):
         raise Stop
 
-    async def reply(self, text, reply_markup=None, disable_web_page_preview=None, quote=None, reply_to_message_id=None):
+    async def reply(self, text, quote=None, parse_mode=None, entities=None, disable_web_page_preview=None, *, reply_markup=None, reply_to_message_id=None, **k):
+        """pyrofork jaisa: doosra hissa 'quote' hai — button sirf reply_markup= se"""
+        assert quote is None or isinstance(quote, bool), "reply() ka doosra hissa quote hai (bool); button reply_markup= se do"
         return await self._w.send_message(self.chat.id, text, reply_markup=reply_markup)
 
     async def reply_cached_media(self, file_id, caption="", reply_markup=None):
