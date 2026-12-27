@@ -195,10 +195,88 @@ def test_panel_me_naye_button(W):
         w = await W()
         out, _m = await said(w, ADMIN, "/settings")
         p = out[-1]
-        for lbl, key in (("Channel ke naam", "antichannel"), ("Command msg", "cleancmd"), ("Night mode", "night")):
+        for sec, lbl, key in (("Suraksha", "Channel ke naam", "antichannel"), ("Night & saaf", "Command msg", "cleancmd"), ("Night & saaf", "Night mode", "night")):
+            if sec not in p.text:
+                await w.press(ADMIN, p, "Wapas") if "Wapas" in str([b.text for r in p.reply_markup.inline_keyboard for b in r]) else None
+                await w.press(ADMIN, p, sec)
             await w.press(ADMIN, p, lbl)
             assert (await gm.get_chat(G))[key] is True
-        await w.press(ADMIN, p, "Number wali")
         await w.press(ADMIN, p, "Night shuru")
         assert (await gm.get_chat(G))["night_from"] == 0
+    run(go())
+
+
+# ───────── asli library ke hisaab se permissions (pehle galat the) ─────────
+def test_mute_asli_band_aur_unmute_khulta(W):
+    async def go():
+        w = await W()
+        m = (await said(w, USER, "hello"))[1]
+        await said(w, ADMIN, "/mute", reply_to_message=m)
+        p, _until = w.restricted[(G, USER.id)]
+        assert p.all_perms is False                                            # khali ChatPermissions() pyrofork me kuch band nahi karta
+        await said(w, ADMIN, "/unmute", reply_to_message=m)
+        assert w.restricted[(G, USER.id)][0].all_perms is True
+    run(go())
+
+
+def test_lockdown_asli_band_aur_purani_wapas(W):
+    async def go():
+        w = await W()
+        from pyrogram.types import ChatPermissions
+        w.chats[G].permissions = ChatPermissions(can_send_messages=True, can_send_media_messages=False, can_send_polls=False,
+                                                 can_add_web_page_previews=False, can_invite_users=True, can_change_info=False, can_pin_messages=False)
+        await said(w, ADMIN, "/lockdown")
+        assert w.perms[-1][1].all_perms is False
+        await said(w, ADMIN, "/lockdown")                                       # dobara: asli wali yaad na mite
+        await said(w, ADMIN, "/unlockdown")
+        back = w.perms[-1][1]
+        assert back.can_send_messages is True and back.can_send_media_messages is False and back.all_perms is None
+    run(go())
+
+
+def test_juda_channel_ka_post_crash_nahi(W):
+    async def go():
+        w = await W()
+        ch = Obj(id=-100777, title="ASB channel")
+        w.chats[G].linked_chat = ch
+        await gm.set_chat(G, antichannel=True)
+        u = Obj(id=0, is_bot=False, first_name="")
+        await w.say(u, "naya post", chat=G, sender_chat=ch)
+        assert not deleted(w, w.said[max(w.said)])
+    run(go())
+
+
+def test_spam_lehar_me_alert_kam(W):
+    async def go():
+        w = await W()
+        from plugins import guard as pg
+        pg.QUIET.update(chat=5, window=30, user=10)
+        n = len(w.out)
+        for i in range(12):
+            await w.say(person(500 + i, f"S{i}"), "madarchod", chat=G)
+        alerts = [x for x in w.out[n:] if x.chat.id == G]
+        assert 1 <= len(alerts) <= 5
+        assert all(deleted(w, m) for m in list(w.said.values())[-12:])        # delete sab ke hue
+    run(go())
+
+
+def test_naya_help_menu(W):
+    async def go():
+        w = await W()
+        out = await w.say(USER, "/start", chat=USER.id)
+        home = out[-1]
+        assert "ASB Group Guard" in home.text
+        await w.press(USER, home, "Commands")
+        assert "hissa chuno" in home.text
+        await w.press(USER, home, "Suraksha")
+        assert "Raid" in home.text
+        await w.press(USER, home, "Sab commands")
+        await w.press(USER, home, "Maalik")
+        assert "/gban" in home.text
+        await w.press(USER, home, "Home")
+        assert "ASB Group Guard" in home.text
+        out = await w.say(USER, "/help", chat=G)
+        gh = out[-1]
+        await w.press(USER, gh, "Member")
+        assert "/warn" in gh.text and "Home" not in str([b.text for r in gh.reply_markup.inline_keyboard for b in r])
     run(go())

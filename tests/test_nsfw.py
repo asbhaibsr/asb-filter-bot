@@ -190,10 +190,11 @@ def test_settings_me_gandi_photo(W, monkeypatch):
         monkeypatch.setattr(nsfw, "available", lambda: True)
         out, _m = await said(w, ADMIN, "/settings")
         p = out[-1]
-        assert any("Gandi photo" in b.text for r in p.reply_markup.inline_keyboard for b in r) and "koi key nahi" in p.text
+        assert "Gandi photo" in p.text
+        await w.press(ADMIN, p, "Gaali & photo")
+        assert "koi key nahi" in p.text
         await w.press(ADMIN, p, "Gandi photo / GIF")
         assert (await gm.get_chat(G))["nsfw"] is False
-        await w.press(ADMIN, p, "Number wali")
         await w.press(ADMIN, p, "Gandi photo had")
         assert (await gm.get_chat(G))["nsfw_level"] == "high"
     run(go())

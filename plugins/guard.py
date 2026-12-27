@@ -11,10 +11,9 @@ import time
 from datetime import datetime, timedelta
 
 from pyrogram import Client, enums, filters
-from pyrogram.types import ChatPermissions
 
 import config
-from core import abuse, card, gm, guard, media, nsfw, promo, rich, ui
+from core import abuse, card, gm, guard, media, nsfw, perms, promo, rich, ui
 from core.lang import t
 from core.state import S, bot, db, is_owner
 from core.util import esc, later_delete, span, tell_owner
@@ -69,7 +68,8 @@ async def linked_chat(client, chat_id):
 async def skip_user(client, m, cfg):
     """Admin / maalik / bharose wale / group ka apna naam (anonymous admin) → jaanch nahi"""
     if m.sender_chat:
-        return m.sender_chat.id == m.chat.id or bool(m.is_automatic_forward)
+        # group ka apna naam (anonymous admin) ya group se juda channel (uske post apne aap aate hain)
+        return m.sender_chat.id == m.chat.id or m.sender_chat.id == await linked_chat(client, m.chat.id)
     u = m.from_user
     if not u or u.id == bot.id:
         return True
@@ -88,7 +88,7 @@ def who(user, m=None):
 
 async def restrict(client, chat, uid, seconds):
     extra = {"until_date": datetime.now() + timedelta(seconds=seconds)} if seconds else {}
-    await client.restrict_chat_member(chat, uid, ChatPermissions(), **extra)
+    await client.restrict_chat_member(chat, uid, perms.mute(), **extra)
 
 
 async def delete(client, m):
@@ -139,7 +139,7 @@ async def punish(client, m, why, cfg, serious=False, note=None, extra=None):
             line = f"⚠️ Action nahi hua (<i>{type(e).__name__}</i>) — bot ko ban / restrict ka right do"
         await gm.log(chat, act, user, reason, title=m.chat.title)
         text = "\n".join(head + [t("member", lang, who=who(user)), t("reason", lang, why=reason), t("action", lang, act=t("deleted", lang)), "", line, "", t("stay_safe", lang)])
-        return await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=act == "mute", extra=extra), 3)
+        return await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=act == "mute", extra=extra), 3, user.id)
     n = await gm.add_warn(chat, user.id, reason)
     await gm.count(chat, warns=1)
     await gm.log(chat, "warn", user, reason, title=m.chat.title)
@@ -147,7 +147,7 @@ async def punish(client, m, why, cfg, serious=False, note=None, extra=None):
         polite = t("polite2" if n == limit - 1 else "polite1", lang)
         text = "\n".join(head + ["", t("warn_line", lang, n=n, limit=limit), t("member", lang, who=who(user)), t("reason", lang, why=reason),
                                  t("action", lang, act=t("deleted_warn", lang)), "", polite, "", t("stay_safe", lang)])
-        return await _post(client, chat, text, alert_kb(chat, user.id, lang, extra=extra), 3)
+        return await _post(client, chat, text, alert_kb(chat, user.id, lang, extra=extra), 3, user.id)
     # had poori: mute (ya group ki setting: ban / kick). Baar baar → admin dekhein
     await gm.reset_warns(chat, user.id)
     strikes = await _strike(chat, user.id)
@@ -186,7 +186,28 @@ async def _strike(chat, uid):
     return d.get("strikes", 1)
 
 
-async def _post(client, chat, text, markup, minutes):
+_ALERTS = {}
+QUIET = {"chat": 5, "window": 30, "user": 10}
+
+
+def quiet(chat, uid=0):
+    """Spam ki lehar me bot khud alert ki baarish na kare: group me 30 sec me 5 se zyada, ya ek hi member par
+    10 sec me ek se zyada alert → chup (saza / delete fir bhi hota hai)"""
+    now = time.time()
+    q = [x for x in _ALERTS.get(chat, []) if now - x[0] < QUIET["window"]]
+    if len(q) >= QUIET["chat"] or (uid and any(u == uid and now - at < QUIET["user"] for at, u in q)):
+        _ALERTS[chat] = q
+        return True
+    q.append((now, uid))
+    _ALERTS[chat] = q
+    if len(_ALERTS) > 5000:
+        _ALERTS.clear()
+    return False
+
+
+async def _post(client, chat, text, markup, minutes, uid=0):
+    if quiet(chat, uid):
+        return None
     try:
         k = await rich.send(client, chat, text, markup)
         if k:
@@ -197,6 +218,8 @@ async def _post(client, chat, text, markup, minutes):
 
 
 async def notice(client, m, why, lang, minutes=1):
+    if quiet(m.chat.id, m.from_user.id if m.from_user else (m.sender_chat.id if m.sender_chat else 0)):
+        return
     try:
         k = await client.send_message(m.chat.id, f"🚫 {who(m.from_user, m)}: {t(why, lang)}")
         await later_delete(m.chat.id, [k.id], minutes)
@@ -217,7 +240,7 @@ async def check(client, m):
     cfg = await gm.get_chat(m.chat.id)
     chat, uid, lang = m.chat.id, (m.from_user.id if m.from_user else 0), cfg.get("lang", "hi")
     stop = m.stop_propagation
-    if m.from_user and not m.from_user.is_bot and not (m.text or "").startswith("/"):
+    if m.from_user and not m.from_user.is_bot and not m.edit_date and not (m.text or "").startswith("/"):
         gm.activity(chat, m.from_user)                         # /top ke liye ginti
     # 🌍 maalik ka global ban
     if uid and not is_owner(uid) and await gm.is_gbanned(uid) and not await gm.is_group_admin(client, chat, uid):
@@ -230,7 +253,7 @@ async def check(client, m):
             pass
         return stop()
     # 📢 kisi aur channel ke naam se message
-    if m.sender_chat and m.sender_chat.id != chat and not m.is_automatic_forward and cfg.get("antichannel") and m.sender_chat.id != await linked_chat(client, chat):
+    if m.sender_chat and m.sender_chat.id != chat and cfg.get("antichannel") and m.sender_chat.id != await linked_chat(client, chat):
         await delete(client, m)
         try:
             await client.ban_chat_member(chat, m.sender_chat.id)
@@ -519,9 +542,7 @@ async def captcha_btn(client, q):
     await gm.captcha_done(chat, uid, "ok")
     await gm.count(chat, captcha_ok=1)
     try:
-        g = await client.get_chat(chat)
-        perms = g.permissions or ChatPermissions(can_send_messages=True, can_send_media_messages=True, can_send_other_messages=True, can_add_web_page_previews=True)
-        await client.restrict_chat_member(chat, uid, perms)
+        await client.restrict_chat_member(chat, uid, perms.free())
     except Exception as e:
         log.info("captcha unmute: %s", type(e).__name__)
     await q.answer("✅")

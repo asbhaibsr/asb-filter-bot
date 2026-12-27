@@ -29,35 +29,98 @@ def add_btn():
     return [u("➕ Mujhe apne group me jodo", f"https://t.me/{bot.username}?startgroup=true")] if bot.username else []
 
 
+LINE = "━━━━━━━━━━━━━━━━"
+
+
 def home_text(user_name):
-    return (f"👋 <b>Salam {esc(user_name)}!</b>\n\n"
-            "🛡 Main <b>ASB Group Guard</b> hoon — aapke group ka security guard:\n"
-            "• Gaali (Hindi, Hinglish, English) khud delete + warning\n"
-            "• Gandi sticker / GIF / photo band\n"
-            "• Spam, flood, fraud link, raid se bachav\n"
-            "• Naye member ka captcha, welcome, rules\n\n"
-            "Mujhe group me jodo, admin banao (delete + ban rights), phir group me /settings likho.")
+    return (f"🛡 <b>ASB Group Guard</b>\n{LINE}\n"
+            f"Salam <b>{esc(user_name)}</b>! Main aapke Telegram group ka 24x7 pehredaar hoon.\n\n"
+            "🧠 Gaali pakadta hoon — Hindi, Hinglish, English, badli spelling bhi\n"
+            "🔞 Gandi photo / GIF / sticker — khud dekh kar hatata hoon\n"
+            "🛡 Spam, fraud link, raid, nakli admin — turant rok\n"
+            "⚠️ Warning → mute → ban, sab button se\n"
+            "🌙 Night mode, captcha, welcome, rules, notes, /top\n\n"
+            "⚡ <b>3 step:</b> group me jodo → admin banao → group me /settings")
 
 
 def home_kb(owner=False):
     return kb(add_btn(),
-              [b("🎁 ASB Rewards", "asb"), b("❓ Madad", "help")],
+              [b("📖 Commands", "help"), b("🚀 Kaise lagayein", "h|setup")],
+              [b("🎁 ASB Rewards", "asb")],
               [b("🛠 Admin panel", "adm")] if owner else [])
 
 
-HELP = ("❓ <b>Madad</b>\n\n"
-        "<b>Shuru kaise karein</b>\n1. Bot ko group me jodo\n2. Admin banao: delete, ban, pin, invite rights\n3. Group me /settings — har cheez button se on / off\n\n"
-        "<b>⚙️ Settings</b>\n/settings — poora panel\n/lang hi | en — bhasha\n\n"
-        "<b>👮 Member</b>\n/warn /dwarn /unwarn /warns /warnings /resetwarns\n/mute /tmute 30m /unmute\n/ban /tban 1d /sban /unban /kick\n/promote /demote /adminlist\n/approve /unapprove /approved — bharose wale member (jaanch nahi)\n\n"
-        "<b>🧹 Saaf-safai</b>\n/del /purge /clean 50 /pin /unpin\n\n"
-        "<b>🔒 Lock</b>\n/lock sticker | gif | link | media | forward | button | chinese | russian | arabic | all …\n/unlock … /locks\n/lockdown /unlockdown — emergency\n/nightmode on | off | 23 7 — raat me group band\n/slowmode 30s | off\n\n"
-        "<b>🧠 Gaali ki list</b>\n/addword shabd /delword shabd /words\n/allowword shabd (ise kabhi gaali mat maano)\n\n"
-        "<b>🖼 Sticker / GIF / photo</b>\n🔞 Gandi photo / GIF / sticker bot khud pakadta hai (koi key nahi). Had: /settings\nReply karke: /scan (kitni gandi) · /blockmedia /blockpack /unblockmedia\n/blocked — list\n\n"
-        "<b>📜 Baaki</b>\n/rules /setrules /clearrules\n/setwelcome /welcome on|off /setgoodbye /goodbye on|off /cleanservice on|off\n"
-        "/filter /filters /stop — auto jawab\n/save /get /notes /clear — notes\n/announce 6h text /announcements /stopannounce 1\n"
-        "/report — admin ko batao (reply karke)\n/reports — aakhri actions\n/stats — group ki ginti · /top /topall — sabse active member\n"
-        "/disable /enable /disabled — aam member ke liye command band\n/setlog -100… /unsetlog — har action ek channel me\n/backup /restore — settings ka backup\n/id /info\n\n"
-        "<b>👑 Sirf maalik</b>\n/gban /ungban /gbans — saare groups se ek saath ban")
+# 📖 Madad: har hissa alag page, button se (wahi message badalta hai)
+HELP_SECTIONS = {
+    "setup": ("🚀 Kaise lagayein", (
+        "1️⃣ Niche <b>➕ Group me jodo</b> dabao aur group chuno\n"
+        "2️⃣ Mujhe <b>admin</b> banao: delete, ban, pin, invite, info badlo\n"
+        "3️⃣ Group me <b>/settings</b> likho — sab kuch button se on / off\n\n"
+        "✅ Bas! Ab gaali, gandi photo, spam, fraud link, raid sab khud rukte hain.\n"
+        "💡 Kisi member ko bharose wala banana ho to uske message par reply karke /approve")),
+    "mod": ("👮 Member", (
+        "/warn · /dwarn (delete + warn) · /unwarn · /warns · /warnings · /resetwarns\n"
+        "/mute · /tmute 30m · /unmute\n/ban · /tban 1d · /sban (chupke se) · /unban · /kick · /kickme\n"
+        "/approve · /unapprove · /approved — bharose wale (bot inhe nahi rokta)\n"
+        "/promote · /demote · /adminlist · /reload\n\n"
+        "💡 Reply karke likho, ya @username / ID ke saath")),
+    "guard": ("🛡 Suraksha", (
+        "Ye sab apne aap chalta hai, /settings → 🛡 Suraksha me on / off:\n\n"
+        "🎣 Fraud / phishing link · 🎁 nakli giveaway\n🌊 Flood · 📢 Ek hi message baar baar · 🎭 Sticker spam\n"
+        "🚨 Raid (1 min me bahut log) → apne aap lockdown\n🤖 Bot rok · 🕵️ Nakli admin ka naam · 📢 Channel ke naam se message\n"
+        "🧩 Captcha · 🐣 Naye member ki link / media rok\n\n"
+        "/lockdown · /unlockdown — emergency\n/slowmode 30s · /slowmode off")),
+    "abuse": ("🧠 Gaali & photo", (
+        "🧠 Gaali: /addword shabd · /delword shabd · /words\n/allowword shabd — ise kabhi gaali mat maano\n\n"
+        "🔞 Gandi photo / GIF / sticker / video: bot khud dekhta hai (koi key nahi)\n"
+        "Reply karke /scan — kitni gandi lagi\n\n"
+        "🖼 Reply karke: /blockmedia (ye + milti julti) · /blockpack (poora pack) · /unblockmedia\n/blocked — band list")),
+    "lock": ("🔒 Lock & night", (
+        "/lock sticker | gif | photo | video | link | forward | media | poll | button | inline | mention | emoji | chinese | russian | arabic | all\n"
+        "/unlock … · /locks\n\n"
+        "🌙 /nightmode on | off · /nightmode 23 7 (raat 11 se subah 7, India time)\n"
+        "🚫 /disable report · /enable report · /disabled — aam member ke liye command band")),
+    "welcome": ("👋 Welcome & rules", (
+        "/setwelcome text · /resetwelcome · /welcome on | off\n/setgoodbye text · /goodbye on | off · /cleanservice on | off\n"
+        "/setrules text · /rules · /clearrules\n\n"
+        "Text me: {first} {mention} {chatname} {count}")),
+    "notes": ("📝 Notes & auto jawab", (
+        "/save naam text · /get naam · #naam · /notes · /clear naam\n"
+        "/filter shabd jawab · /filters · /stop shabd\n"
+        "/announce 6h text — har 6 ghante · /announcements · /stopannounce 1")),
+    "stats": ("📊 Ginti & log", (
+        "/stats — group ki poori ginti\n/top — is hafte ke sabse active · /topall — hamesha ke\n"
+        "/reports — aakhri actions\n/report — reply karke admin ko bulao\n"
+        "/setlog -100… — har action ek channel me · /unsetlog\n"
+        "/backup · /restore — settings ka backup\n/id · /info · /lang hi | en")),
+    "owner": ("👑 Maalik", (
+        "/admin — dashboard (groups, ijazat, ginti, logs)\n/gban · /ungban · /gbans — saare groups se ek saath ban\n"
+        "/gblock (reply) — sticker / photo saare groups me band\n"
+        "/broadcast · /gcast · /ucast — sabko message (sirf jab aap bhejo)\n/stats · /check · /backup · /logs · /restart")),
+}
+HELP_ORDER = ["setup", "mod", "guard", "abuse", "lock", "welcome", "notes", "stats", "owner"]
+HELP = (f"📖 <b>ASB Group Guard — Commands</b>\n{LINE}\n"
+        "Niche hissa chuno 👇 Har button par us kaam ki saari commands.\n\n"
+        "⚙️ Sabse aasaan: group me <b>/settings</b> — sab kuch button se.")
+
+
+def help_kb(home=True):
+    btns = [b(HELP_SECTIONS[k][0], f"h|{k}") for k in HELP_ORDER]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    if home:
+        rows.append(BACK)
+    else:
+        rows.append([b("❌ Band", "x")])
+    return kb(*rows)
+
+
+def help_page(key, home=True):
+    title, body = HELP_SECTIONS.get(key) or HELP_SECTIONS["setup"]
+    nav = [b("⬅️ Sab commands", "h|menu" if home else "h|gmenu")] + ([b("🏠 Home", "home")] if home else [])
+    rows = [nav]
+    if key == "setup":
+        rows.insert(0, add_btn())
+    return f"<b>{title}</b>\n{LINE}\n{body}", kb(*rows)
 
 
 def asb_text():

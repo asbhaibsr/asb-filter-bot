@@ -12,9 +12,9 @@ import time
 from datetime import datetime, timedelta
 
 from pyrogram import Client, enums, filters
-from pyrogram.types import ChatPermissions, ChatPrivileges
+from pyrogram.types import ChatPrivileges
 
-from core import gm, guard, media, nsfw, promo, ui
+from core import gm, guard, media, nsfw, perms, promo, ui
 from core.gm import is_group_admin, parse_time, split_quotes
 from core.lang import t
 from core.state import S, bot, is_owner
@@ -27,8 +27,7 @@ async def _ok(_f, _c, m):
     return S.group_ok(m.chat.id) and not S["maint"]
 
 GROUP = filters.group & filters.create(_ok)
-PERM_KEYS = ("can_send_messages", "can_send_media_messages", "can_send_other_messages", "can_send_polls", "can_add_web_page_previews",
-             "can_change_info", "can_invite_users", "can_pin_messages")
+PERM_KEYS = perms.FIELDS
 
 
 def mention(user):
@@ -87,7 +86,7 @@ async def act(client, message, action, user, seconds=0, reason=""):
             await client.unban_chat_member(chat, user.id)
             await gm.count(chat, kicks=1)
         elif action == "mute":
-            await client.restrict_chat_member(chat, user.id, ChatPermissions(), **extra)
+            await client.restrict_chat_member(chat, user.id, perms.mute(), **extra)
             await gm.mark(chat, user.id, "mute", time.time() + seconds if seconds else 0, user.first_name)
             await gm.count(chat, mutes=1)
         await gm.log(chat, action, user, reason, by=message.from_user, title=message.chat.title)
@@ -175,9 +174,7 @@ async def mute_cmd(client, message):
 
 
 async def unmute_user(client, chat_id, uid):
-    g = await client.get_chat(chat_id)
-    perms = g.permissions or ChatPermissions(can_send_messages=True, can_send_media_messages=True, can_send_other_messages=True, can_add_web_page_previews=True)
-    await client.restrict_chat_member(chat_id, uid, perms)
+    await client.restrict_chat_member(chat_id, uid, perms.free())
     await gm.mark(chat_id, uid, "free")
 
 
@@ -460,23 +457,24 @@ async def locks_cmd(client, message):
 
 async def lockdown_on(client, chat_id, minutes=0):
     """Sab ke message band (sirf admin). Pehle wali permissions yaad rakhte hain taaki wapas wahi lagein."""
-    perms = {}
+    saved = {}
     try:
-        g = await client.get_chat(chat_id)
-        p = g.permissions
-        perms = {k: getattr(p, k, None) for k in PERM_KEYS} if p else {}
-        await client.set_chat_permissions(chat_id, ChatPermissions())
+        cur = await gm.get_chat(chat_id)
+        if cur.get("lockdown") and cur.get("perms"):
+            saved = cur["perms"]                              # pehle se band: asli (khuli) wali yaad mat mitao
+        else:
+            g = await client.get_chat(chat_id)
+            saved = perms.snapshot(g.permissions)
+        await client.set_chat_permissions(chat_id, perms.closed())
     except Exception as e:
         log.info("lockdown perms: %s", type(e).__name__)
-    await gm.set_chat(chat_id, lockdown=True, lock_until=int(time.time() + minutes * 60) if minutes else 0, perms=perms)
+    await gm.set_chat(chat_id, lockdown=True, lock_until=int(time.time() + minutes * 60) if minutes else 0, perms=saved)
 
 
 async def lockdown_off(client, chat_id, cfg=None):
     cfg = cfg or await gm.get_chat(chat_id)
-    perms = {k: v for k, v in (cfg.get("perms") or {}).items() if v is not None and k in PERM_KEYS}
     try:
-        await client.set_chat_permissions(chat_id, ChatPermissions(**perms) if perms else ChatPermissions(
-            can_send_messages=True, can_send_media_messages=True, can_send_other_messages=True, can_send_polls=True, can_add_web_page_previews=True, can_invite_users=True))
+        await client.set_chat_permissions(chat_id, perms.restore(cfg.get("perms")))
     except Exception as e:
         log.info("unlock perms: %s", type(e).__name__)
     await gm.set_chat(chat_id, lockdown=False, lock_until=0)

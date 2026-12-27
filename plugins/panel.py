@@ -38,29 +38,65 @@ CYCLE = {
 }
 
 
-def panel(chat_id, cfg, title="", page=0):
+# Panel ke hisse: (naam, [toggle ya cycle chabi])
+SECTIONS = {
+    "guard": ("🛡 Suraksha", ["phishing", "antilink", "antiflood", "antispam", "stickerflood", "antibot", "impersonate", "raid", "antichannel"]),
+    "abuse": ("🧠 Gaali & photo", ["abuse", "abuse_level", "nsfw", "nsfw_level", "media", "media_action", "nsfw_ai"]),
+    "punish": ("⚠️ Saza", ["warn_limit", "warn_mode", "mute_min"]),
+    "join": ("👋 Naye member", ["captcha", "captcha_min", "newbie_min", "welcome", "welcome_img", "goodbye", "clean_service"]),
+    "night": ("🌙 Night & saaf", ["night", "night_from", "night_to", "cleancmd"]),
+    "lang": ("🌐 Bhasha", ["lang"]),
+}
+SECTION_OF = {k: sec for sec, (_n, keys) in SECTIONS.items() for k in keys}
+LINE = ui.LINE
+
+
+def on(v):
+    return "🟢" if v else "🔴"
+
+
+def _summary(cfg):
+    lvl = nsfw.LEVEL_NAMES.get(cfg.get("nsfw_level"), "Theek").split(" ")[1]
+    return (f"🧠 Gaali {on(cfg.get('abuse'))}  🔞 Gandi photo {on(cfg.get('nsfw'))} ({lvl})  🖼 Band media {on(cfg.get('media'))}\n"
+            f"🎣 Fraud link {on(cfg.get('phishing'))}  🌊 Flood {on(cfg.get('antiflood'))}  🚨 Raid {on(cfg.get('raid'))}\n"
+            f"🧩 Captcha {on(cfg.get('captcha'))}  👋 Welcome {on(cfg.get('welcome'))}  🌙 Night {on(cfg.get('night'))}\n"
+            f"⚠️ {cfg.get('warn_limit')} warning → {cfg.get('warn_mode')} ({span(int(cfg.get('mute_min') or 30) * 60)})")
+
+
+def panel(chat_id, cfg, title="", page="home"):
+    """page: 'home' ya SECTIONS ki chabi. (Purane 0 / 1 bhi chalte hain.)"""
     c = str(chat_id)
-    rows = []
-    if page == 0:
-        items = [(k, n) for k, n in TOGGLES if k != "nsfw_ai" or config.OPENAI_API_KEY]
-        btns = [B(("🟢 " if cfg.get(k) else "🔴 ") + n, f"st|{c}|{k}") for k, n in items]
+    page = {"0": "home", 0: "home", "1": "punish", 1: "punish"}.get(page, page)
+    if page not in SECTIONS:
+        btns = [B(name, f"sp|{c}|{k}") for k, (name, _keys) in SECTIONS.items()]
         rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-        rows.append([B("🔢 Number wali settings ➡️", f"sp|{c}|1")])
-    else:
-        for k, (vals, show, name) in CYCLE.items():
-            v = cfg.get(k)
-            rows.append([B(f"{name}: {show(v)}", f"sn|{c}|{k}")])
-        rows.append([B("⬅️ On / Off wali", f"sp|{c}|0")])
-    rows.append([rich.red(B("🚨 Lockdown", f"sl|{c}")) if not cfg.get("lockdown") else rich.green(B("🔓 Lockdown khatam", f"gl|{c}")), B("📊 Ginti", f"ss|{c}")])
-    rows.append([B("🧾 Aakhri actions", f"sr|{c}"), B("❌ Band karo", "sx")])
-    locks = ", ".join(cfg.get("locks") or []) or "kuch nahi"
-    text = (f"⚙️ <b>{esc(title)} — Security settings</b>\n\n"
-            f"🟢 = chalu · 🔴 = band. Button dabate hi badal jata hai.\n"
-            f"⚠️ Warning: {cfg.get('warn_limit')} · phir {cfg.get('warn_mode')} ({span(int(cfg.get('mute_min') or 30) * 60)})\n"
-            f"🔒 Lock: {esc(locks)}" + ("\n🚨 <b>Lockdown chalu hai</b>" if cfg.get("lockdown") else "") +
-            f"\n🔞 Gandi photo / GIF: bot khud dekhta hai, koi key nahi chahiye (had: {nsfw.LEVEL_NAMES.get(cfg.get('nsfw_level'), 'Theek')})" +
-            ("" if nsfw.available() else "\n⚠️ Gandi photo wala model abhi load nahi hua (owner /check dekhein)"))
-    return text, ui.kb(*rows)
+        rows.append([rich.red(B("🚨 Lockdown", f"sl|{c}")) if not cfg.get("lockdown") else rich.green(B("🔓 Lockdown khatam", f"gl|{c}")), B("📊 Ginti", f"ss|{c}")])
+        rows.append([B("🧾 Aakhri actions", f"sr|{c}"), B("❌ Band karo", "sx")])
+        locks = ", ".join(cfg.get("locks") or []) or "kuch nahi"
+        text = (f"⚙️ <b>{esc(title)}</b>\n{LINE}\n{_summary(cfg)}\n🔒 Lock: {esc(locks)}" +
+                ("\n\n🚨 <b>Lockdown chalu hai</b>" if cfg.get("lockdown") else "") +
+                ("" if nsfw.available() else "\n⚠️ Gandi photo wala model abhi load nahi hua (owner /check dekhein)") +
+                "\n\n👇 Hissa chuno. Button dabate hi badal jata hai.")
+        return text, ui.kb(*rows)
+    name, keys = SECTIONS[page]
+    rows = []
+    tg = dict(TOGGLES)
+    for k in keys:
+        if k == "nsfw_ai" and not config.OPENAI_API_KEY:
+            continue
+        if k in tg:
+            rows.append([B(f"{on(cfg.get(k))} {tg[k][2:].strip()}", f"st|{c}|{k}")])
+        elif k in CYCLE:
+            vals, show, label = CYCLE[k]
+            rows.append([B(f"{label}: {show(cfg.get(k))}", f"sn|{c}|{k}")])
+    rows.append([B("⬅️ Wapas", f"sp|{c}|home"), B("❌ Band", "sx")])
+    hint = {"guard": "Ye sab apne aap chalta hai. Admin aur /approve wale member par nahi lagta.",
+            "abuse": "🔞 Gandi photo: bot khud dekhta hai, koi key nahi chahiye.\nHad: 🟢 Kam = sirf pakki gandi · 🔴 Sakht = thoda shak bhi.",
+            "punish": "Had poori hone par saza. Baar baar galti → lamba mute + admin ke liye Ban button.",
+            "join": "Captcha: naya member button dabaye tabhi likh sake. Time ke andar na dabaye to bahar.",
+            "night": "India ke time se. Raat me sirf admin likh sakte hain.",
+            "lang": "Bot ke group message is bhasha me."}.get(page, "")
+    return f"⚙️ <b>{esc(title)} — {name}</b>\n{LINE}\n{hint}\n\n🟢 chalu · 🔴 band · dabao to badle", ui.kb(*rows)
 
 
 async def _admin(client, q, chat_id):
@@ -103,7 +139,7 @@ async def settings_btn(client, q):
             await gm.set_chat(chat, **{key: not cfg.get(key)})
             await q.answer(("🟢 Chalu: " if not cfg.get(key) else "🔴 Band: ") + dict(TOGGLES)[key][2:])
             await gm.log(chat, "setting", q.from_user, f"{key} {'on' if not cfg.get(key) else 'off'}", by=q.from_user, title=title)
-        return await _show(q, *panel(chat, await gm.get_chat(chat), title, 0))
+        return await _show(q, *panel(chat, await gm.get_chat(chat), title, SECTION_OF.get(key, "home")))
     if kind == "sn":
         key = rest[0]
         if key in CYCLE:
@@ -112,28 +148,28 @@ async def settings_btn(client, q):
             nxt = vals[(vals.index(cur) + 1) % len(vals)] if cur in vals else vals[0]
             await gm.set_chat(chat, **{key: nxt})
             await q.answer(f"{CYCLE[key][2]}: {CYCLE[key][1](nxt)}")
-        return await _show(q, *panel(chat, await gm.get_chat(chat), title, 1))
+        return await _show(q, *panel(chat, await gm.get_chat(chat), title, SECTION_OF.get(key, "home")))
     if kind == "sp":
         await q.answer()
-        return await _show(q, *panel(chat, cfg, title, int(rest[0]) if rest else 0))
+        return await _show(q, *panel(chat, cfg, title, rest[0] if rest else "home"))
     if kind == "sl":
         from plugins.group_cmds import lockdown_on
         await lockdown_on(client, chat)
         await gm.log(chat, "lockdown", q.from_user, "panel se", by=q.from_user, title=title)
         await q.answer("🚨 Lockdown chalu")
         await client.send_message(chat, t("lockdown_on", cfg.get("lang", "hi")), reply_markup=ui.kb([B("🔓 Lockdown khatam", f"gl|{chat}")]))
-        return await _show(q, *panel(chat, await gm.get_chat(chat), title, 0))
+        return await _show(q, *panel(chat, await gm.get_chat(chat), title, "home"))
     if kind == "ss":
         from plugins.group_cmds import stats_text
         s = await gm.stats(chat)
         mutes, bans = await gm.active_counts(chat)
         await q.answer()
-        return await _show(q, stats_text(s, title, mutes, bans), ui.kb([B("⬅️ Settings", f"sp|{chat}|0")]))
+        return await _show(q, stats_text(s, title, mutes, bans), ui.kb([B("⬅️ Settings", f"sp|{chat}|home")]))
     if kind == "sr":
         from plugins.group_cmds import log_lines
         await q.answer()
         rows = await gm.logs(chat, 15)
-        return await _show(q, "🧾 <b>Aakhri actions</b>\n\n" + ("\n".join(log_lines(rows)) or "Abhi kuch nahi hua."), ui.kb([B("⬅️ Settings", f"sp|{chat}|0")]))
+        return await _show(q, "🧾 <b>Aakhri actions</b>\n\n" + ("\n".join(log_lines(rows)) or "Abhi kuch nahi hua."), ui.kb([B("⬅️ Settings", f"sp|{chat}|home")]))
 
 
 @Client.on_callback_query(filters.regex(r"^sx$"))

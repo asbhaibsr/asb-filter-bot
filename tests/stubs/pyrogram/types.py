@@ -21,12 +21,22 @@ class BotCommand:
 
 
 class ChatPermissions:
+    """pyrofork 2.3.45 jaisa: sirf asli naam chalte hain (galat naam = TypeError, jaise asli me)"""
+    FIELDS = ("all_perms", "can_send_messages", "can_send_media_messages", "can_send_polls", "can_add_web_page_previews", "can_change_info",
+              "can_invite_users", "can_pin_messages", "can_manage_topics", "can_send_audios", "can_send_docs", "can_send_games", "can_send_gifs",
+              "can_send_inline", "can_send_photos", "can_send_plain", "can_send_roundvideos", "can_send_stickers", "can_send_videos", "can_send_voices")
+
     def __init__(self, **k):
-        pass
+        bad = set(k) - set(self.FIELDS)
+        if bad:
+            raise TypeError(f"ChatPermissions() got an unexpected keyword argument {sorted(bad)[0]!r}")
+        for f in self.FIELDS:
+            setattr(self, f, k.get(f))
 
 
-class ChatPrivileges(ChatPermissions):
-    pass
+class ChatPrivileges:
+    def __init__(self, **k):
+        self.__dict__.update(k)
 
 
 class BotCommandScopeAllPrivateChats:

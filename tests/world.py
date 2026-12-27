@@ -266,6 +266,8 @@ async def make():
     for win in (guard.FLOOD, guard.REPEAT, guard.STICKERS, guard.JOINS):
         win.d.clear()
     pg._GW.update(at=0, w=[])
+    pg._ALERTS.clear()
+    pg.QUIET.update(chat=10 ** 6, window=30, user=0)          # test me har alert dikhe; asli had alag test me
     promo.cast.update(on=False, stop=False)
     b = state.bot
     logs.LINES.clear()

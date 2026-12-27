@@ -38,6 +38,7 @@ Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu k
 | ⚠️ Warning | 1 = warning, 2 = aakhri warning, 3 = mute (time `/settings` se). Baar baar = lamba mute + admin ke liye Ban button. Band media par seedha mute / ban (setting). |
 | 🛡 Suraksha | Flood, ek hi message baar baar, sticker spam, fraud / phishing link, nakli giveaway, har link band (`/antilink`), raid (1 min me 10 log → lockdown), bot rok, nakli admin ka naam, naye member ki rok, captcha |
 | ➕ Top bots jaise | 🌙 Night mode (`/nightmode 23 7`, India time) · 🌍 Global ban (`/gban`, sirf maalik, saare groups) · 📢 Channel ke naam se message rok · 🚫 `/disable` command (aam member ke liye) · 🧹 Command message saaf · 🐢 `/slowmode` · 🏆 `/top` `/topall` · 🧾 `/setlog` log channel · 🈲 Chinese / Russian / Arabic / button wale message lock · 🤝 `/approve` |
+| 📖 Menu | /start aur /help: saaf menu, har hissa (Member, Suraksha, Gaali & photo, Lock & night, Welcome, Notes, Ginti, Maalik) ek button par, wahi message badalta hai. Group me /help 10 min baad apne aap saaf. |
 | ⚙️ Panel | Group me `/settings` — sab kuch button se, Hinglish / English |
 | 📊 Hisaab | Group me `/stats`, `/reports`, `/warnings`. Maalik ka `/admin` dashboard: saare groups, members, delete, gaali, media, warnings, mute / ban, aakhri actions, har group ki ginti |
 | 💾 Backup | Naya bot pehli baar chalte hi poora purana data file me log channel + maalik ko. Har hafte backup. Group ka `/backup` `/restore` |
@@ -72,6 +73,11 @@ Naya data: `asf_users`, `asf_groups`, `asf_meta`, `asf_gm_*` (settings, warns, n
 | `plugins/group_cmds.py` | Group admin ke commands |
 | `plugins/panel.py` | `/settings` panel aur warning ke button |
 | `plugins/admin.py`, `plugins/commands.py` | Maalik ka dashboard, broadcast, groups ki ijazat |
+
+## Pyrofork ke hisaab se jaanch
+
+`tools/pyrofork_check.py` pyrofork ka asli source padh kar (chalaye bina) har import, method, keyword aur attribute jaanchta hai.
+Isi se pakda: khali `ChatPermissions()` pyrofork 2.3.45 me kuch band nahi karta, isliye mute / lockdown ab `core/perms.py` se hote hain.
 
 ## Test
 

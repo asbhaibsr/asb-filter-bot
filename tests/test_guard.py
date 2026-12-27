@@ -96,7 +96,7 @@ def test_warning_ladder(W):
         out, m = await said(w, USER, "bhosdike")
         assert "2/3" in "\n".join(texts(out)) and "Aakhri" in "\n".join(texts(out))
         out, m = await said(w, USER, "madarchod")
-        assert (G, USER.id) in w.restricted and w.restricted[(G, USER.id)][1]      # time wala mute
+        assert (G, USER.id) in w.restricted and w.restricted[(G, USER.id)][1] and w.restricted[(G, USER.id)][0].all_perms is False   # time wala asli mute
         assert "mute" in "\n".join(texts(out))
         s = await gm.stats(G)
         assert s["abuse"] == 3 and s["warns"] == 3 and s["mutes"] == 1 and s["deleted"] >= 3
@@ -269,7 +269,7 @@ def test_captcha(W):
         await w.press(USER, cap, str(row["ans"]))
         assert "nahi" in w.answers[-1]
         out = await w.press(new, cap, str(row["ans"]))
-        assert (G, new.id) in w.restricted and w.restricted[(G, new.id)][0].__class__.__name__ != "ChatPermissions"
+        assert (G, new.id) in w.restricted and w.restricted[(G, new.id)][0].all_perms is True          # captcha pass: rok hati
         assert any("swagat" in str(m.text) for m in out)
         # time khatam
         late = person(402, "Der")
@@ -321,17 +321,23 @@ def test_settings_panel(W):
         w = await W()
         out, _m = await said(w, ADMIN, "/settings")
         p = out[-1]
-        await w.press(USER, p, "Gaali pakdo")
+        assert "Gaali" in p.text and "🟢" in p.text                        # upar saari settings ka saar
+        await w.press(USER, p, "Gaali & photo")
         assert "admin" in w.answers[-1].lower()
+        await w.press(ADMIN, p, "Gaali & photo")
         await w.press(ADMIN, p, "Gaali pakdo")
-        assert (await gm.get_chat(G))["abuse"] is False
+        assert (await gm.get_chat(G))["abuse"] is False and "Gaali & photo" in p.text     # usi hisse me reh kar badla
         _o, m = await said(w, USER, "madarchod")
         assert not deleted(w, m)
-        await w.press(ADMIN, p, "Number wali")
+        await w.press(ADMIN, p, "Wapas")
+        await w.press(ADMIN, p, "Saza")
         await w.press(ADMIN, p, "Warning had")
         assert (await gm.get_chat(G))["warn_limit"] == 4
-        await w.press(ADMIN, p, "Bhasha")
+        await w.press(ADMIN, p, "Wapas")
+        await w.press(ADMIN, p, "🌐 Bhasha")
+        await w.press(ADMIN, p, "Bhasha:")
         assert (await gm.get_chat(G))["lang"] == "en"
+        await w.press(ADMIN, p, "Wapas")
         await w.press(ADMIN, p, "Ginti")
         assert "Gaali" in p.text
         await w.press(ADMIN, p, "Settings")
