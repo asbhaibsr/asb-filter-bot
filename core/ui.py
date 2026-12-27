@@ -52,7 +52,7 @@ HELP = ("❓ <b>Madad</b>\n\n"
         "<b>🧹 Saaf-safai</b>\n/del /purge /clean 50 /pin /unpin\n\n"
         "<b>🔒 Lock</b>\n/lock sticker | gif | link | media | forward | all …\n/unlock … /locks\n/lockdown /unlockdown — emergency\n\n"
         "<b>🧠 Gaali ki list</b>\n/addword shabd /delword shabd /words\n/allowword shabd (ise kabhi gaali mat maano)\n\n"
-        "<b>🖼 Sticker / GIF / photo</b>\nReply karke: /blockmedia /blockpack /unblockmedia\n/blocked — list\n\n"
+        "<b>🖼 Sticker / GIF / photo</b>\n🔞 Gandi photo / GIF / sticker bot khud pakadta hai (koi key nahi). Had: /settings\nReply karke: /scan (kitni gandi) · /blockmedia /blockpack /unblockmedia\n/blocked — list\n\n"
         "<b>📜 Baaki</b>\n/rules /setrules /clearrules\n/setwelcome /welcome on|off /setgoodbye /goodbye on|off /cleanservice on|off\n"
         "/filter /filters /stop — auto jawab\n/save /get /notes /clear — notes\n/announce 6h text /announcements /stopannounce 1\n"
         "/report — admin ko batao (reply karke)\n/reports — aakhri actions\n/stats — group ki ginti\n/backup /restore — settings ka backup\n/id /info")

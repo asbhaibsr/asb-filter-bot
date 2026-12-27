@@ -15,7 +15,7 @@ raid se group ko bachata hai, aur Rose jaisa group manage karta hai. Hamare saar
 1. Koyeb → **Create Service → GitHub** → `asb-filter-bot` chuno (pehle se juda hai to bas **Redeploy**)
 2. Instance: **Free** · Port: **8000**
 3. Environment variable, bas ek: `BOT_TOKEN`
-4. (Optional) `OPENAI_API_KEY` — AI se gandi photo / GIF pehchanne ke liye. Bina iske baaki sab chalta hai.
+4. Gandi photo / GIF ke liye **koi key nahi chahiye** — bot ka apna model andar hai. (`OPENAI_API_KEY` sirf extra, zaroori nahi.)
 5. **Deploy**
 
 Bot ko har group me **admin** banao: delete messages, ban users, pin, invite rights. Log channel me bhi admin.
@@ -30,7 +30,8 @@ Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu k
 | Cheez | Kaise |
 |---|---|
 | 🧠 Gaali | Hindi, Hinglish, English. Badli spelling, number (`ch0d`), nishan (`ch*tiya`, `m.c`), alag akshar (`c h u t i y a`), ajeeb font, lambi kheenchi (`chuuuutiya`), Devanagari. Aam shabd (chutti, gandi, class, chod do…) gaali nahi. Group apne shabd jode: `/addword`, kabhi gaali nahi: `/allowword`. `strict` mode me halki gaali bhi. |
-| 🖼 Sticker / GIF / photo | Reply karke `/blockmedia` (wahi file + milti julti — fingerprint), `/blockpack` (poora pack). Maalik saare groups ke liye `/gblock`. AI check sirf `OPENAI_API_KEY` ke saath. |
+| 🔞 Gandi photo / GIF | Bot khud dekhta hai: photo, sticker, video sticker, GIF, video (3 frame). Koi key / internet / paisa nahi. Had: `/settings` → 🔞 Gandi photo had (kam / theek / sakht). 95%+ pakki gandi = seedha mute, kam = warning. Admin ka "↩️ Galat pakda" button. Reply karke `/scan` = kitni gandi. |
+| 🖼 Sticker / GIF / photo | Reply karke `/blockmedia` (wahi file + milti julti — fingerprint), `/blockpack` (poora pack). Maalik saare groups ke liye `/gblock`. |
 | ⚠️ Warning | 1 = warning, 2 = aakhri warning, 3 = mute (time `/settings` se). Baar baar = lamba mute + admin ke liye Ban button. Band media par seedha mute / ban (setting). |
 | 🛡 Suraksha | Flood, ek hi message baar baar, sticker spam, fraud / phishing link, nakli giveaway, har link band (`/antilink`), raid (1 min me 10 log → lockdown), bot rok, nakli admin ka naam, naye member ki rok, captcha |
 | ⚙️ Panel | Group me `/settings` — sab kuch button se, Hinglish / English |
@@ -38,6 +39,15 @@ Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu k
 | 💾 Backup | Naya bot pehli baar chalte hi poora purana data file me log channel + maalik ko. Har hafte backup. Group ka `/backup` `/restore` |
 
 Saari commands bot me `/help` likh kar dekho.
+
+## 🔞 Gandi photo model — sach
+
+- Model: Yahoo **Open NSFW** (ResNet-50 patla), ~24 MB, bot ke andar. Free Koyeb par ek photo lagbhag aadha second.
+- Memory: model + onnxruntime lagbhag **+120 MB** (pehli photo aane par load). Bot ke saath 512 MB me aaram se.
+- Asli photo (insaan) wali gandi photo achhe se pakadta hai. **Cartoon / anime / drawing wali gandi photo kam pakadta hai**,
+  aur beach / swimsuit / bahut skin wali saaf photo kabhi kabhi galat pakad sakta hai — isliye 95% se kam par sirf warning,
+  aur admin ke paas "↩️ Galat pakda" button. Jo bach jaye: reply karke `/blockmedia` ya `/blockpack`.
+- Ek saath bahut saari photo aaye to line lambi hone par kuch bina jaanche nikal sakti hain (bot atakta nahi).
 
 ## Data
 
@@ -51,6 +61,7 @@ Naya data: `asf_users`, `asf_groups`, `asf_meta`, `asf_gm_*` (settings, warns, n
 |---|---|
 | `core/abuse.py` | Gaali pakadne ka engine |
 | `core/media.py` | Sticker / GIF / photo (fingerprint, pack, AI) |
+| `core/nsfw.py`, `models/open_nsfw.onnx` | Bot ka apna gandi photo model (Yahoo Open NSFW, BSD license: `models/LICENSE-open-nsfw.txt`) |
 | `core/guard.py` | Link, fraud, giveaway, flood, spam, raid, lock ki pehchan |
 | `core/lang.py` | Hinglish / English message |
 | `plugins/guard.py` | Har message ki jaanch, warning ladder, naye member, captcha, welcome |

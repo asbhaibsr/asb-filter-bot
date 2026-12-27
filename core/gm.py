@@ -21,7 +21,7 @@ DEFAULT = {
     # 🧠 gaali
     "abuse": True, "abuse_level": 2, "abuse_words": [], "abuse_allow": [], "blacklist": [],
     # 🖼 sticker / GIF / photo
-    "media": True, "nsfw_ai": False, "media_action": "mute",
+    "media": True, "nsfw": True, "nsfw_level": "medium", "nsfw_ai": False, "media_action": "mute",
     # 🛡 suraksha
     "antilink": False, "phishing": True, "antiflood": True, "antispam": True, "stickerflood": True,
     "antibot": True, "impersonate": True, "raid": True, "captcha": False, "captcha_min": 3, "newbie_min": 0,
@@ -136,7 +136,7 @@ async def active_counts(chat_id=None):
 
 
 # ── ginti aur log ──
-STAT_KEYS = ("deleted", "abuse", "media", "warns", "mutes", "bans", "kicks", "spam", "links", "flood", "raid", "captcha_ok", "captcha_fail", "joins", "reports", "bots")
+STAT_KEYS = ("deleted", "abuse", "media", "warns", "mutes", "bans", "kicks", "spam", "links", "flood", "raid", "captcha_ok", "captcha_fail", "joins", "reports", "bots", "nsfw")
 
 
 async def count(chat_id, **inc):
@@ -342,3 +342,38 @@ def remove_escapes(text: str) -> str:
         else:
             res += ch
     return res
+
+
+# ══════════════ 🔞 bot ke model ki yaad (asf_gm_nsfw) ══════════════
+async def nsfw_save(uid, bad, score=None, fp=None):
+    """Gandi nikli file (aur uska fingerprint) ya admin ka "galat pakda" yaad rakho. Kuch delete nahi hota."""
+    try:
+        doc = {"bad": bool(bad), "at": int(time.time())}
+        if score is not None:
+            doc["s"] = round(float(score), 3)
+        if fp is not None:
+            doc["fp"] = format(int(fp), "016x")
+        await _c("nsfw").update_one({"_id": str(uid)}, {"$set": doc}, upsert=True)
+    except Exception:
+        pass
+
+
+async def nsfw_load():
+    """Bot chalu hone par: pehle pakdi gandi photo ke nishan + admin ki "theek hai" list memory me"""
+    from core import nsfw
+    try:
+        rows = await _c("nsfw").find({}).sort("at", -1).limit(5000).to_list(5000)
+        ok_fp = [int(d["fp"], 16) for d in rows if not d.get("bad") and d.get("fp")]
+        for d in rows:
+            if not d.get("bad"):
+                nsfw.OK.add(d["_id"])
+                continue
+            if d.get("s") is not None:
+                nsfw.SCORES[d["_id"]] = (float(d["s"]), d.get("at", 0))
+            if d.get("fp"):
+                fp = int(d["fp"], 16)
+                if not any(bin(fp ^ o).count("1") <= 6 for o in ok_fp):
+                    nsfw.remember_bad(fp)
+    except Exception:
+        pass
+    return len(nsfw.BAD_FP), len(nsfw.OK)

@@ -243,7 +243,7 @@ class World:
 
 async def make():
     """Taaza bot + taaza database."""
-    from core import gm, guard, logs, promo, util, wait
+    from core import gm, guard, logs, media, nsfw, promo, util, wait
     from plugins import guard as pg
     w, mongo = World(), Mongo()
     w.people = {}
@@ -252,8 +252,11 @@ async def make():
     state.db.__dict__.update(st.__dict__)
     await state.db.connect()
     state.S.v = dict(state.DEFAULTS)
-    for d in (promo.SEEN, promo.LASTU, promo.LASTC, gm._ADMIN, gm._ROWS, gm._CHAT, gm._MEDIA, util.TOLD, wait._W, pg.NOTED, pg.ADMINS, guard.JOINED):
+    for d in (promo.SEEN, promo.LASTU, promo.LASTC, gm._ADMIN, gm._ROWS, gm._CHAT, gm._MEDIA, util.TOLD, wait._W, pg.NOTED, pg.ADMINS, guard.JOINED,
+              nsfw.SCORES, nsfw.BAD_FP, nsfw.OK, media.FP, media.AI):
         d.clear()
+    nsfw.STATS.update(checked=0, frames=0, bad=0, skipped=0, ms=0)
+    nsfw._waiting[0] = 0
     for win in (guard.FLOOD, guard.REPEAT, guard.STICKERS, guard.JOINS):
         win.d.clear()
     pg._GW.update(at=0, w=[])

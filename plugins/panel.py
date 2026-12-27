@@ -10,20 +10,21 @@ from pyrogram import Client, filters
 from pyrogram.errors import MessageNotModified
 
 import config
-from core import gm, rich, ui
+from core import gm, nsfw, rich, ui
 from core.lang import t
 from core.state import S
 from core.util import esc, span
 
 B = ui.b
 TOGGLES = [
-    ("abuse", "🧠 Gaali pakdo"), ("media", "🖼 Band sticker / GIF"), ("phishing", "🎣 Fraud link / giveaway"), ("antilink", "🔗 Har link band"),
+    ("abuse", "🧠 Gaali pakdo"), ("nsfw", "🔞 Gandi photo / GIF (bot khud)"), ("media", "🖼 Band sticker / GIF"), ("phishing", "🎣 Fraud link / giveaway"), ("antilink", "🔗 Har link band"),
     ("antiflood", "🌊 Flood"), ("antispam", "📢 Repeat spam"), ("stickerflood", "🎭 Sticker spam"), ("antibot", "🤖 Bot rok"),
     ("impersonate", "🕵️ Nakli admin"), ("raid", "🚨 Raid rok"), ("captcha", "🧩 Captcha"), ("welcome", "👋 Welcome"),
     ("welcome_img", "🖼 Welcome photo"), ("goodbye", "👋 Goodbye"), ("clean_service", "🧹 Join msg hatao"), ("nsfw_ai", "🤖 AI photo check"),
 ]
 CYCLE = {
     "abuse_level": ([2, 1], lambda v: "aam" if v == 2 else "strict (halki gaali bhi)", "🧠 Gaali level"),
+    "nsfw_level": (["low", "medium", "high"], lambda v: nsfw.LEVEL_NAMES.get(v, str(v)), "🔞 Gandi photo had"),
     "warn_limit": ([2, 3, 4, 5], str, "⚠️ Warning had"),
     "mute_min": ([10, 30, 60, 360, 1440], lambda v: span(v * 60), "🔇 Mute time"),
     "warn_mode": (["mute", "ban", "kick"], str, "⛔ Had par"),
@@ -54,7 +55,8 @@ def panel(chat_id, cfg, title="", page=0):
             f"🟢 = chalu · 🔴 = band. Button dabate hi badal jata hai.\n"
             f"⚠️ Warning: {cfg.get('warn_limit')} · phir {cfg.get('warn_mode')} ({span(int(cfg.get('mute_min') or 30) * 60)})\n"
             f"🔒 Lock: {esc(locks)}" + ("\n🚨 <b>Lockdown chalu hai</b>" if cfg.get("lockdown") else "") +
-            ("" if config.OPENAI_API_KEY else "\n🤖 AI photo check ke liye Koyeb me OPENAI_API_KEY chahiye (baaki sab bina key chalta hai)"))
+            f"\n🔞 Gandi photo / GIF: bot khud dekhta hai, koi key nahi chahiye (had: {nsfw.LEVEL_NAMES.get(cfg.get('nsfw_level'), 'Theek')})" +
+            ("" if nsfw.available() else "\n⚠️ Gandi photo wala model abhi load nahi hua (owner /check dekhein)"))
     return text, ui.kb(*rows)
 
 
@@ -215,3 +217,18 @@ async def action_btn(client, q):
         await q.message.edit_text((q.message.text.html if q.message.text else "") + "\n\n" + note)
     except Exception:
         pass
+
+
+@Client.on_callback_query(filters.regex(r"^nk\|"))
+async def not_nsfw_btn(client, q):
+    """Admin: "galat pakda" → ye file is bot me dobara gandi nahi maani jayegi"""
+    chat = q.message.chat.id
+    if not await _admin(client, q, chat):
+        return
+    uid = q.data.split("|", 1)[1]
+    from core import media
+    fp = media.FP.get(uid)
+    nsfw.mark_ok(uid, fp)
+    await gm.nsfw_save(uid, False, fp=fp)
+    await gm.log(chat, "setting", q.from_user, "gandi photo: galat pakda, ab allowed", by=q.from_user, title=q.message.chat.title)
+    await q.answer("✅ Theek. Ye photo / GIF ab nahi roki jayegi. User ki warning hatani ho to ✅ Warning hatao dabao.", show_alert=True)

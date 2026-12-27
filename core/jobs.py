@@ -14,7 +14,7 @@ import aiohttp
 from pyrogram.types import BotCommand, BotCommandScopeAllChatAdministrators, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 import config
-from core import gm, logs, ui
+from core import gm, logs, nsfw, ui
 from core.state import S, bot, db
 from core.util import esc, tell_owner
 
@@ -188,7 +188,14 @@ async def setup_check(client):
         except Exception:
             continue
     rows.append(f"👥 Chalu groups: <b>{len(S.group_ids())}</b> (admin: {ok})")
-    rows.append("🤖 AI photo check: " + ("✅ key lagi hai" if config.OPENAI_API_KEY else "⚪ band (OPENAI_API_KEY nahi) — baaki sab chalu"))
+    if nsfw.available():
+        st = nsfw.STATS
+        avg = st["ms"] // st["frames"] if st["frames"] else 0
+        rows.append(f"🔞 Gandi photo model (bot ka apna): ✅ chalu · jaanchi: {st['checked']} · pakdi: {st['bad']} · chhodi (bheed): {st['skipped']}"
+                    + (f" · ek frame ~{avg} ms" if avg else "") + f" · memory ~{nsfw.memory_mb()} MB")
+    else:
+        put(False, "🔞 Gandi photo model", "onnxruntime / numpy install nahi hue ya models/open_nsfw.onnx nahi mila — Koyeb par Redeploy karo")
+    rows.append("🤖 OpenAI photo check (extra, zaroori nahi): " + ("✅ key lagi hai" if config.OPENAI_API_KEY else "⚪ band — bot ka apna model kaafi hai"))
     rows.append("✅ Database chalu")
     return "🩺 <b>Setup check</b>\n\n" + "\n".join(rows) + ("\n\n🎉 Sab theek hai!" if not bad else ""), not bad
 
@@ -198,7 +205,7 @@ GROUP_CMDS = [("rules", "Group ke rules"), ("report", "Admin ko batao (reply kar
 ADMIN_CMDS = [("settings", "Group settings (button se)"), ("warn", "Warning do"), ("warnings", "Warning list"), ("mute", "Mute karo"), ("unmute", "Mute hatao"),
               ("ban", "Ban karo"), ("unban", "Ban hatao"), ("kick", "Nikalo"), ("clean", "Aakhri message saaf"), ("purge", "Reply se ab tak saaf"),
               ("lock", "Kuch band karo"), ("unlock", "Kholo"), ("lockdown", "Emergency lockdown"), ("unlockdown", "Lockdown khatam"), ("filter", "Auto jawab"),
-              ("addword", "Gaali list me jodo"), ("blockmedia", "Reply: sticker / GIF band"), ("reports", "Aakhri actions"), ("stats", "Group ki ginti"),
+              ("addword", "Gaali list me jodo"), ("blockmedia", "Reply: sticker / GIF band"), ("scan", "Reply: photo kitni gandi"), ("reports", "Aakhri actions"), ("stats", "Group ki ginti"),
               ("rules", "Rules"), ("setrules", "Rules likho"), ("setwelcome", "Welcome likho"), ("lang", "hi / en"), ("backup", "Settings backup"), ("help", "Saari commands")]
 OWNER_CMDS = [("admin", "Admin dashboard"), ("stats", "Poori ginti"), ("groups", "Groups aur ijazat"), ("broadcast", "Sabko message (khud)"), ("gcast", "Reply: sirf groups"),
               ("ucast", "Reply: sirf users"), ("check", "Setup check"), ("backup", "Poora backup"), ("logs", "Aakhri galtiyan"), ("restart", "Bot dobara chalu")]
@@ -218,6 +225,7 @@ async def set_commands(client):
 async def on_start(client):
     """Bot chalu hote hi ek baar."""
     await first_backup(client)
+    await gm.nsfw_load()
     await set_commands(client)
     text, ok = await setup_check(client)
     last = int(await db.get_meta("boot_at", 0) or 0)

@@ -14,7 +14,7 @@ from pyrogram import Client, enums, filters
 from pyrogram.types import ChatPermissions
 
 import config
-from core import abuse, card, gm, guard, media, promo, rich, ui
+from core import abuse, card, gm, guard, media, nsfw, promo, rich, ui
 from core.lang import t
 from core.state import S, bot, db, is_owner
 from core.util import esc, later_delete, span, tell_owner
@@ -83,8 +83,10 @@ async def delete(client, m):
         return False
 
 
-def alert_kb(chat_id, uid, lang, muted=False, review=False):
+def alert_kb(chat_id, uid, lang, muted=False, review=False, extra=None):
     rows = [[ui.b(t("btn_rules", lang), f"gr|{chat_id}")]]
+    if extra:
+        rows.append(extra)
     if uid:
         rows.append([ui.b(t("btn_unmute", lang), f"gu|{uid}") if muted else ui.b(t("btn_unwarn", lang), f"gw|{uid}")])
         if review:
@@ -92,11 +94,11 @@ def alert_kb(chat_id, uid, lang, muted=False, review=False):
     return ui.kb(*rows)
 
 
-async def punish(client, m, why, cfg, serious=False):
-    """Message delete + warning ladder. why: lang.py ki 'why_…' chabi."""
+async def punish(client, m, why, cfg, serious=False, note=None, extra=None):
+    """Message delete + warning ladder. why: lang.py ki 'why_…' chabi. note: wajah ke saath ek aur line, extra: ek aur button line"""
     chat, user, lang = m.chat.id, m.from_user, cfg.get("lang", "hi")
     await delete(client, m)
-    reason = t(why, lang)
+    reason = t(why, lang) + (f" — {note}" if note else "")
     if not user:                                           # channel ke naam se aaya: bas delete
         return
     limit = max(1, int(cfg.get("warn_limit") or 3))
@@ -119,7 +121,7 @@ async def punish(client, m, why, cfg, serious=False):
             line = f"⚠️ Action nahi hua (<i>{type(e).__name__}</i>) — bot ko ban / restrict ka right do"
         await gm.log(chat, act, user, reason, title=m.chat.title)
         text = "\n".join(head + [t("member", lang, who=who(user)), t("reason", lang, why=reason), t("action", lang, act=t("deleted", lang)), "", line, "", t("stay_safe", lang)])
-        return await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=act == "mute"), 3)
+        return await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=act == "mute", extra=extra), 3)
     n = await gm.add_warn(chat, user.id, reason)
     await gm.count(chat, warns=1)
     await gm.log(chat, "warn", user, reason, title=m.chat.title)
@@ -127,7 +129,7 @@ async def punish(client, m, why, cfg, serious=False):
         polite = t("polite2" if n == limit - 1 else "polite1", lang)
         text = "\n".join(head + ["", t("warn_line", lang, n=n, limit=limit), t("member", lang, who=who(user)), t("reason", lang, why=reason),
                                  t("action", lang, act=t("deleted_warn", lang)), "", polite, "", t("stay_safe", lang)])
-        return await _post(client, chat, text, alert_kb(chat, user.id, lang), 3)
+        return await _post(client, chat, text, alert_kb(chat, user.id, lang, extra=extra), 3)
     # had poori: mute (ya group ki setting: ban / kick). Baar baar → admin dekhein
     await gm.reset_warns(chat, user.id)
     strikes = await _strike(chat, user.id)
@@ -156,7 +158,7 @@ async def punish(client, m, why, cfg, serious=False):
     await gm.log(chat, mode, user, reason, title=m.chat.title)
     text = "\n".join(head + ["", t("warn_line", lang, n=limit, limit=limit), t("member", lang, who=who(user)), t("reason", lang, why=reason),
                              t("action", lang, act=t("deleted_mute", lang)), "", line] + (["", t("review", lang, who=who(user))] if review else []) + ["", t("stay_safe", lang)])
-    await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=mode == "mute", review=review), 10 if review else 5)
+    await _post(client, chat, text, alert_kb(chat, user.id, lang, muted=mode == "mute", review=review, extra=extra), 10 if review else 5)
 
 
 async def _strike(chat, uid):
@@ -240,14 +242,24 @@ async def check(client, m):
         await notice(client, m, "why_link", lang)
         return stop()
     # 🖼 sticker / GIF / photo
-    if cfg.get("media", True) and media.info(m):
-        rules = await gm.media_rules(chat)
+    if (cfg.get("media", True) or cfg.get("nsfw", True)) and media.info(m):
+        rules = await gm.media_rules(chat) if cfg.get("media", True) else []
         ai = bool(cfg.get("nsfw_ai") and config.OPENAI_API_KEY)
-        if rules or ai:
-            bad, why, _r = await media.check(client, m, rules, ai)
+        level = (cfg.get("nsfw_level") or "medium") if (cfg.get("nsfw", True) and nsfw.available()) else None
+        if rules or ai or level:
+            bad, why, got = await media.check(client, m, rules, ai, level)
+            if bad and why == "nsfw":
+                await gm.count(chat, media=1, nsfw=1)
+                score = got if isinstance(got, float) else None
+                sure = score is None or score >= nsfw.SURE                 # bahut pakka → seedha mute / ban, warna warning
+                uid_f = (media.info(m) or (0, ""))[1]
+                note = f"🔞 {int(score * 100)}%" if score is not None else None
+                extra = [ui.b(t("btn_not_nsfw", lang), f"nk|{uid_f}")] if uid_f and len(uid_f) < 50 else None
+                await punish(client, m, "why_nsfw", cfg, serious=sure, note=note, extra=extra)
+                return stop()
             if bad:
                 await gm.count(chat, media=1)
-                await punish(client, m, "why_nsfw" if why == "nsfw" else "why_media", cfg, serious=True)
+                await punish(client, m, "why_media", cfg, serious=True)
                 return stop()
     if uid and cfg.get("stickerflood", True) and (m.sticker or m.animation) and guard.sticker_flood(chat, uid):
         await delete(client, m)

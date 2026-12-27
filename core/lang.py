@@ -26,6 +26,7 @@ TEXT = {
     "why_abuse": {"hi": "Gaali / gandi bhasha", "en": "Abusive language"},
     "why_media": {"hi": "Mana ki hui sticker / GIF / photo", "en": "Prohibited sticker / GIF / image"},
     "why_nsfw": {"hi": "Gandi (adult) photo / GIF", "en": "Adult / NSFW media"},
+    "btn_not_nsfw": {"hi": "↩️ Galat pakda (admin)", "en": "↩️ Wrongly caught (admin)"},
     "why_link": {"hi": "Link bhejna mana hai", "en": "Links are not allowed"},
     "why_phish": {"hi": "Shaky / fraud link", "en": "Suspicious / phishing link"},
     "why_giveaway": {"hi": "Nakli giveaway / fraud message", "en": "Fake giveaway / scam message"},

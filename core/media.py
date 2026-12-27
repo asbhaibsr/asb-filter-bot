@@ -6,8 +6,9 @@
 #   2. Poora sticker pack ek baar me band (pack ka naam)
 #   3. "Fingerprint" (dHash): chhoti photo ko 9x8 grey bana kar 64 bit ka nishan. Size badla ho, compress hui ho,
 #      halka crop / rang badla ho, tab bhi nishan lagbhag wahi rehta hai → milta julta = band
-#   4. (Optional) AI se gandi photo pehchanna: Koyeb me OPENAI_API_KEY daalo, phir /settings me "AI photo check" on.
-#      Bina key ke ye kaam nahi karta (free server par khud ka AI model nahi chal sakta).
+#   4. 🔞 Bot ka apna model (core/nsfw.py): har nayi photo / sticker / GIF / video ko khud dekh kar gandi pakadta hai.
+#      Koi key, koi internet, koi paisa nahi. Group /settings me on / off aur "had" (kam / theek / sakht).
+#   5. (Optional, extra) OpenAI moderation: Koyeb me OPENAI_API_KEY ho to "AI photo check" bhi on kar sakte ho.
 
 import asyncio
 import base64
@@ -48,6 +49,38 @@ def info(m):
         d = m.document
         th = (d.thumbs or [None])[0]
         return "photo", d.file_unique_id, "", th.file_id if th else (d.file_id if (d.file_size or 0) < 3_000_000 else None)
+    return None
+
+
+def pick(m):
+    """Model ko kya dikhana hai → (unique_id, file_id, video?) ya None.
+    Chhoti file ho to asli file (GIF / video ke 3 frame), warna Telegram ka thumbnail."""
+    def best_thumb(thumbs):
+        thumbs = [x for x in (thumbs or []) if x]
+        big = [x for x in thumbs if (getattr(x, "width", 0) or 0) >= 200]
+        pool = big or thumbs
+        return min(pool, key=lambda x: getattr(x, "width", 0) or 0).file_id if big else (max(pool, key=lambda x: getattr(x, "width", 0) or 0).file_id if pool else None)
+    if m.sticker:
+        s = m.sticker
+        if s.is_video:
+            return (s.file_unique_id, s.file_id, True) if (s.file_size or 0) <= 1_500_000 else (s.file_unique_id, best_thumb(s.thumbs), False)
+        if s.is_animated:                                   # .tgs: sirf thumbnail
+            return s.file_unique_id, best_thumb(s.thumbs), False
+        return s.file_unique_id, s.file_id, False           # webp photo jaisa
+    if m.animation or m.video:
+        v = m.animation or m.video
+        from core.nsfw import MAX_VIDEO
+        if (v.file_size or 0) and v.file_size <= MAX_VIDEO:
+            return v.file_unique_id, v.file_id, True
+        return v.file_unique_id, best_thumb(v.thumbs), False
+    if m.photo:
+        p = m.photo
+        return p.file_unique_id, (best_thumb(p.thumbs) or p.file_id), False
+    if m.document and (m.document.mime_type or "").startswith("image/"):
+        d = m.document
+        if (d.file_size or 0) < 3_000_000:
+            return d.file_unique_id, d.file_id, False
+        return d.file_unique_id, best_thumb(d.thumbs), False
     return None
 
 
@@ -141,14 +174,15 @@ async def ai_nsfw(client, uid, thumb_id):
     return bad
 
 
-async def check(client, m, rules, ai=False):
-    """Wapas: (rokna hai?, wajah 'media' / 'nsfw', mila hua rule)"""
+async def check(client, m, rules, ai=False, level=None):
+    """Wapas: (rokna hai?, wajah 'media' / 'nsfw', mila hua rule ya model ka score 0..1)
+    level: group ki "gandi photo had" (low / medium / high) — None = bot ka model band"""
     got = info(m)
     if not got:
         return False, "", None
     kind, uid, pack, thumb = got
     fps = []
-    for r in rules:
+    for r in rules or []:
         if r["k"] == "uid" and r["key"] == uid:
             return True, "media", r
         if r["k"] == "pack" and pack and r["key"].lower() == pack.lower():
@@ -160,6 +194,27 @@ async def check(client, m, rules, ai=False):
         for r in fps:
             if near(fp, int(r["fp"], 16) if isinstance(r["fp"], str) else r["fp"]):
                 return True, "media", r
+    if level:
+        from core import nsfw
+        if uid not in nsfw.OK:
+            thr = nsfw.LEVELS.get(level, nsfw.LEVELS["medium"])
+            hit = nsfw.SCORES.get(uid)
+            if hit and hit[0] >= thr:
+                return True, "nsfw", hit[0]
+            if not hit and nsfw.BAD_FP and thumb:              # pehle pakdi gandi photo dobara (alag file)?
+                fp = await fingerprint(client, uid, thumb)
+                if fp is not None and any(near(fp, b, 6) for b in nsfw.BAD_FP):
+                    return True, "nsfw", 1.0
+            got2 = pick(m)
+            if got2 and got2[1] and not hit:
+                s = await nsfw.score(client, uid, got2[1], got2[2], stop_at=thr)
+                if s is not None and s >= thr:
+                    fp = await fingerprint(client, uid, thumb) if thumb else None
+                    nsfw.remember_bad(fp)
+                    nsfw.STATS["bad"] += 1
+                    from core import gm
+                    await gm.nsfw_save(uid, True, s, fp)
+                    return True, "nsfw", s
     if ai and await ai_nsfw(client, uid, thumb):
         return True, "nsfw", None
     return False, "", None

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pyrogram import Client, enums, filters
 from pyrogram.types import ChatPermissions, ChatPrivileges
 
-from core import gm, guard, media, promo, ui
+from core import gm, guard, media, nsfw, promo, ui
 from core.gm import is_group_admin, parse_time, split_quotes
 from core.lang import t
 from core.state import S, bot
@@ -573,6 +573,29 @@ async def blocked_cmd(client, message):
                         "Hatane ke liye usi par reply karke /unblockmedia")
 
 
+@Client.on_message(filters.command(["scan", "nsfwcheck"]) & GROUP)
+async def scan_cmd(client, message):
+    """Admin: kisi photo / sticker / GIF par reply karke /scan → bot ka model kitna gandi maanta hai"""
+    if not await need_admin(client, message):
+        return
+    rep = message.reply_to_message
+    got = media.pick(rep) if rep else None
+    if not got or not got[1]:
+        return await message.reply("Kisi photo / sticker / GIF / video par reply karke /scan likho.")
+    if not nsfw.available():
+        return await message.reply("⚠️ Gandi photo wala model abhi chal nahi raha. Owner /check dekhein.")
+    k = await message.reply("🔎 Dekh raha hoon…")
+    cfg = await gm.get_chat(message.chat.id)
+    thr = nsfw.LEVELS.get(cfg.get("nsfw_level"), nsfw.LEVELS["medium"])
+    nsfw.SCORES.pop(got[0], None)
+    s = await nsfw.score(client, got[0], got[1], got[2], stop_at=None)
+    if s is None:
+        return await k.edit_text("⚠️ Is file ko check nahi kar paya (download nahi hui ya bot busy hai). Thodi der baad try karo.")
+    verdict = "🔞 <b>Gandi</b> — group me ye roki jayegi" if s >= thr and got[0] not in nsfw.OK else ("🟡 Shak hai, par had se kam — roki nahi jayegi" if s >= 0.4 else "✅ Saaf")
+    await k.edit_text(f"🔎 <b>Bot ki jaanch</b>\n\nGandapan: <b>{int(s * 100)}%</b> · group ki had: {int(thr * 100)}%\n{verdict}\n\n"
+                      "Had badalni ho to /settings → 🔢 Number wali settings → 🔞 Gandi photo had")
+
+
 # ══════════════ RULES / WELCOME ══════════════
 @Client.on_message(filters.command("setrules") & GROUP)
 async def setrules_cmd(client, message):
@@ -786,7 +809,7 @@ async def reports_cmd(client, message):
 
 def stats_text(s, title, mutes=0, bans=0, members=None):
     return (f"📊 <b>{esc(title)}</b>\n\n" + (f"👥 Members: <b>{members}</b>\n" if members is not None else "") +
-            f"🗑 Delete kiye message: <b>{s['deleted']}</b>\n🧠 Gaali pakdi: <b>{s['abuse']}</b>\n🖼 Sticker / GIF / photo roke: <b>{s['media']}</b>\n"
+            f"🗑 Delete kiye message: <b>{s['deleted']}</b>\n🧠 Gaali pakdi: <b>{s['abuse']}</b>\n🖼 Sticker / GIF / photo roke: <b>{s['media']}</b> (🔞 gandi: <b>{s.get('nsfw', 0)}</b>)\n"
             f"🎣 Link / fraud: <b>{s['links']}</b> · 📢 Spam: <b>{s['spam']}</b> · 🌊 Flood: <b>{s['flood']}</b>\n"
             f"⚠️ Warnings: <b>{s['warns']}</b> · 🔇 Mute: <b>{s['mutes']}</b> · 🔨 Ban: <b>{s['bans']}</b> · 👢 Kick: <b>{s['kicks']}</b>\n"
             f"⏳ Abhi mute: <b>{mutes}</b> · Abhi ban: <b>{bans}</b>\n"
