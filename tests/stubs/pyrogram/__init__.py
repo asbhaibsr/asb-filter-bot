@@ -13,6 +13,7 @@ def _dec(kind):
 
 class Client:
     on_message = _dec("message")
+    on_edited_message = _dec("edited")
     on_callback_query = _dec("callback")
     on_chat_join_request = _dec("join")
     on_chat_member_updated = _dec("member")

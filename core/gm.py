@@ -1,7 +1,10 @@
-# ASB Filter Bot — group management ka data aur chhote helper
+# ASB Filter Bot
+# Copyright by - @asbhaibsr
+#
+# Group management ka data aur chhote helper.
 # parser / split_quotes VJ-FILTER-BOT (@VJ_Bots, GPL-2.0) se hain.
+# Data "asf_gm_" naam ki jagah me: settings, warns, notes, filters, logs, ginti. Kuch bhi apne aap delete nahi hota.
 
-import asyncio
 import re
 import time
 from typing import List
@@ -11,13 +14,26 @@ from pyrogram.types import InlineKeyboardButton
 
 import config
 from core.state import db
+from core.util import background
 
-WELCOME = "<b>Hey {mention}, {chatname} me aapka swagat hai! 🌸</b>"
-GOODBYE = "<b>{first} group chhod gaye. 👋</b>"
-DEFAULT = {"welcome": True, "welcome_text": None, "goodbye_text": None, "goodbye": False, "clean_service": False, "rules": None,
-           "warn_limit": config.WARN_LIMIT, "warn_mode": "ban", "antilink": False, "antiflood": False, "blacklist": []}
+DEFAULT = {
+    "lang": "hi",
+    # 🧠 gaali
+    "abuse": True, "abuse_level": 2, "abuse_words": [], "abuse_allow": [], "blacklist": [],
+    # 🖼 sticker / GIF / photo
+    "media": True, "nsfw_ai": False, "media_action": "mute",
+    # 🛡 suraksha
+    "antilink": False, "phishing": True, "antiflood": True, "antispam": True, "stickerflood": True,
+    "antibot": True, "impersonate": True, "raid": True, "captcha": False, "captcha_min": 3, "newbie_min": 0,
+    # ⚠️ warning
+    "warn_limit": config.WARN_LIMIT, "warn_mode": "mute", "mute_min": 30,
+    # 👋 welcome
+    "welcome": True, "welcome_text": None, "welcome_img": False, "goodbye_text": None, "goodbye": False, "clean_service": False,
+    "rules": None, "locks": [], "lockdown": False, "trusted": [], "ann": [],
+}
 _ADMIN = {}
 _ROWS = {}
+_CHAT = {}
 
 
 def _c(name):
@@ -50,14 +66,27 @@ def clear_admin_cache(chat_id=None):
             _ADMIN.pop(k, None)
 
 
-# ── group settings ──
+# ── group settings (1 min yaad) ──
 async def get_chat(chat_id):
+    hit = _CHAT.get(chat_id)
+    if hit and time.time() - hit[1] < 60:
+        return hit[0]
     d = await _c("chats").find_one({"_id": int(chat_id)}) or {}
-    return {**DEFAULT, **{k: v for k, v in d.items() if k != "_id"}}
+    data = {**DEFAULT, **{k: v for k, v in d.items() if k != "_id"}}
+    if len(_CHAT) > 3000:
+        _CHAT.clear()
+    _CHAT[chat_id] = (data, time.time())
+    return data
 
 
 async def set_chat(chat_id, **v):
     await _c("chats").update_one({"_id": int(chat_id)}, {"$set": v}, upsert=True)
+    _CHAT.pop(chat_id, None)
+
+
+async def chat_doc(chat_id):
+    """Backup ke liye: sirf jo badla gaya hai"""
+    return await _c("chats").find_one({"_id": int(chat_id)}) or {"_id": int(chat_id)}
 
 
 # ── warn ──
@@ -66,7 +95,8 @@ def _wid(chat_id, uid):
 
 
 async def add_warn(chat_id, uid, reason):
-    await _c("warns").update_one({"_id": _wid(chat_id, uid)}, {"$push": {"reasons": reason or "-"}, "$inc": {"count": 1}}, upsert=True)
+    await _c("warns").update_one({"_id": _wid(chat_id, uid)}, {"$push": {"reasons": reason or "-"}, "$inc": {"count": 1},
+                                                              "$set": {"chat": int(chat_id), "uid": int(uid), "at": int(time.time())}}, upsert=True)
     return (await get_warns(chat_id, uid))[0]
 
 
@@ -87,6 +117,108 @@ async def reset_warns(chat_id, uid):
     await _c("warns").update_one({"_id": _wid(chat_id, uid)}, {"$set": {"count": 0, "reasons": []}})
 
 
+async def warned_users(chat_id, limit=30):
+    return await _c("warns").find({"chat": int(chat_id), "count": {"$gt": 0}}).sort("count", -1).limit(limit).to_list(limit)
+
+
+# ── mute / ban ka hisaab (dashboard ke liye) ──
+async def mark(chat_id, uid, kind, until=0, name=""):
+    """kind: mute / ban / free"""
+    await _c("acts").update_one({"_id": _wid(chat_id, uid)}, {"$set": {"chat": int(chat_id), "uid": int(uid), "k": kind, "until": int(until), "n": (name or "")[:40], "at": int(time.time())}}, upsert=True)
+
+
+async def active_counts(chat_id=None):
+    now = time.time()
+    base = {"chat": int(chat_id)} if chat_id else {}
+    mutes = await _c("acts").count_documents({**base, "k": "mute", "$or": [{"until": 0}, {"until": {"$gt": now}}]})
+    bans = await _c("acts").count_documents({**base, "k": "ban", "$or": [{"until": 0}, {"until": {"$gt": now}}]})
+    return mutes, bans
+
+
+# ── ginti aur log ──
+STAT_KEYS = ("deleted", "abuse", "media", "warns", "mutes", "bans", "kicks", "spam", "links", "flood", "raid", "captcha_ok", "captcha_fail", "joins", "reports", "bots")
+
+
+async def count(chat_id, **inc):
+    try:
+        await _c("stats").update_one({"_id": int(chat_id)}, {"$inc": inc}, upsert=True)
+        await db.meta.update_one({"_id": "gm_total"}, {"$inc": inc}, upsert=True)
+    except Exception:
+        pass
+
+
+async def stats(chat_id=None):
+    if chat_id is None:
+        d = await db.meta.find_one({"_id": "gm_total"}) or {}
+    else:
+        d = await _c("stats").find_one({"_id": int(chat_id)}) or {}
+    return {k: d.get(k, 0) for k in STAT_KEYS}
+
+
+async def top_groups(limit=10):
+    return await _c("stats").find({}).sort("deleted", -1).limit(limit).to_list(limit)
+
+
+async def log(chat_id, act, user=None, why="", by=None, title=""):
+    """Har action ka hisaab: group ke /reports aur maalik ke dashboard me dikhta hai (aakhri 200)."""
+    row = {"at": int(time.time()), "a": act, "u": getattr(user, "id", 0) or 0, "n": (getattr(user, "first_name", "") or "")[:40],
+           "w": (why or "")[:120], "b": getattr(by, "id", 0) or 0, "c": int(chat_id), "t": (title or "")[:40]}
+    try:
+        await _c("logs").update_one({"_id": int(chat_id)}, {"$push": {"r": {"$each": [row], "$slice": -200}}}, upsert=True)
+        await db.meta.update_one({"_id": "gm_recent"}, {"$push": {"r": {"$each": [row], "$slice": -60}}}, upsert=True)
+    except Exception:
+        pass
+
+
+async def logs(chat_id=None, limit=15):
+    if chat_id is None:
+        d = await db.meta.find_one({"_id": "gm_recent"}) or {}
+    else:
+        d = await _c("logs").find_one({"_id": int(chat_id)}) or {}
+    return list(reversed((d.get("r") or [])[-limit:]))
+
+
+# ── 🖼 roki hui sticker / GIF / photo ──
+async def add_media(chat_id, kind, key, fp=None, label=""):
+    await _c("media").update_one({"_id": f"{chat_id}:{kind}:{key}"}, {"$set": {"chat": int(chat_id), "k": kind, "key": key, "fp": fp, "l": label[:40], "at": int(time.time())}}, upsert=True)
+    _MEDIA.pop(chat_id, None)
+
+
+async def del_media(chat_id, kind, key):
+    _MEDIA.pop(chat_id, None)
+    return (await _c("media").delete_one({"_id": f"{chat_id}:{kind}:{key}"})).deleted_count > 0
+
+
+_MEDIA = {}
+
+
+async def media_rules(chat_id):
+    """Group + maalik ki global list (chat 0). 2 min yaad."""
+    hit = _MEDIA.get(chat_id)
+    if hit and time.time() - hit[1] < 120:
+        return hit[0]
+    rows = await _c("media").find({"chat": {"$in": [int(chat_id), 0]}}).to_list(2000)
+    _MEDIA[chat_id] = (rows, time.time())
+    return rows
+
+
+# ── captcha ──
+async def captcha_set(chat_id, uid, answer, until, mid=0):
+    await _c("captcha").update_one({"_id": _wid(chat_id, uid)}, {"$set": {"chat": int(chat_id), "uid": int(uid), "ans": answer, "until": int(until), "mid": mid, "st": "wait"}}, upsert=True)
+
+
+async def captcha_get(chat_id, uid):
+    return await _c("captcha").find_one({"_id": _wid(chat_id, uid)})
+
+
+async def captcha_done(chat_id, uid, st="ok"):
+    await _c("captcha").update_one({"_id": _wid(chat_id, uid)}, {"$set": {"st": st}})
+
+
+async def captcha_late():
+    return await _c("captcha").find({"st": "wait", "until": {"$lt": time.time()}}).limit(50).to_list(50)
+
+
 # ── notes ──
 async def save_note(chat_id, name, text, file_id=None, file_type=None):
     await _c("notes").update_one({"_id": f"{chat_id}:{name}"}, {"$set": {"chat": int(chat_id), "name": name, "text": text, "file_id": file_id}}, upsert=True)
@@ -104,7 +236,7 @@ async def clear_note(chat_id, name):
     return (await _c("notes").delete_one({"_id": f"{chat_id}:{name}"})).deleted_count > 0
 
 
-# ── filters ──
+# ── filters (auto reply) ──
 async def filter_rows(chat_id):
     hit = _ROWS.get(chat_id)
     if hit and time.time() - hit[1] < 60:
@@ -133,27 +265,31 @@ def get_file_id(m):
     for t in ("photo", "animation", "audio", "document", "video", "video_note", "voice", "sticker"):
         x = getattr(m, t, None)
         if x:
-            x.message_type = t
+            try:
+                x.message_type = t
+            except Exception:
+                pass
             return x
 
 
 async def delete_later(m, seconds):
+    import asyncio
+
     async def job():
         await asyncio.sleep(seconds)
         try:
             await m.delete()
         except Exception:
             pass
-    _JOBS.add(t := asyncio.ensure_future(job()))
-    t.add_done_callback(_JOBS.discard)
+    background(job())
 
-
-_JOBS = set()
 
 BTN_URL_REGEX = re.compile(r"(\\?\[([^\[\]]+?)\]\(buttonurl:/{0,2}((?:https?://|t\.me/)[^)]+?)(:same)?\))")
 SMART_OPEN = "“"
 SMART_CLOSE = '”'
 START_CHAR = ('\'', '"', SMART_OPEN)
+
+
 def parse_time(text: str) -> int:
     """'30m' '2h' '1d' -> seconds (0 agar galat)"""
     m = re.fullmatch(r"(\d+)\s*([smhd])", (text or "").strip().lower())
@@ -185,7 +321,8 @@ def parser(text, keyword=""):
     """[Naam](buttonurl:https://...) → button. Aakhir me :same likho to usi line me."""
     rows = []
     for m in BTN_URL_REGEX.finditer(text):
-        btn = InlineKeyboardButton(m.group(2), url=m.group(3).strip())
+        url = m.group(3).strip()
+        btn = InlineKeyboardButton(m.group(2), url=url if url.startswith("http") else "https://" + url)
         if m.group(4) and rows:
             rows[-1].append(btn)
         else:
@@ -205,5 +342,3 @@ def remove_escapes(text: str) -> str:
         else:
             res += ch
     return res
-
-

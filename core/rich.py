@@ -73,7 +73,7 @@ class Sent:
 
 
 async def send(client, chat_id, text, markup=None, reply_to=None, force=False):
-    if markup and (S["color"] or force):
+    if markup and (S.v.get("color") or force):
         extra = {"reply_parameters": {"message_id": reply_to, "allow_sending_without_reply": True}} if reply_to else {}
         r = await api("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=pack(markup), **extra)
         if isinstance(r, dict) and r.get("message_id"):
@@ -84,7 +84,7 @@ async def send(client, chat_id, text, markup=None, reply_to=None, force=False):
 
 
 async def edit(message, text, markup=None):
-    if markup and S["color"]:
+    if markup and S.v.get("color"):
         if await api("editMessageText", chat_id=message.chat.id, message_id=message.id, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=pack(markup)):
             return
     try:
@@ -95,5 +95,5 @@ async def edit(message, text, markup=None):
 
 async def paint(chat_id, mid, markup):
     """Pehle se bheje message (file) ke button me rang."""
-    if markup and S["color"]:
+    if markup and S.v.get("color"):
         await api("editMessageReplyMarkup", chat_id=chat_id, message_id=mid, reply_markup=pack(markup))

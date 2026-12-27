@@ -10,26 +10,13 @@ from core.store import Store
 
 db = Store()
 
-CAPTION = ("🎬 <b>{name}</b>\n"
-           "💾 {size}{more}\n\n"
-           "© <b>ASB</b> | <a href=\"" + config.CHANNEL_LINK + "\">Join karo: ASB Channel</a>")
-
 DEFAULTS = {
-    # shortlink / join
-    "shortlink": True, "sl_url": config.SHORTLINK_URL, "sl_api": config.SHORTLINK_API, "vhours": 24, "tut": "",
-    "join": True, "join_req": False, "join_ch": config.AUTH_CHANNEL, "approve": False,
-    # files
-    "channels": [config.FILE_CHANNEL], "caption": CAPTION, "delmin": 10, "protect": False,
-    "stream": True, "stream_free": False, "bwcap": True,
-    # search ka look
-    "rstyle": "button", "card": True, "fbtn": True, "sendall": True, "timing": True, "spell": True, "padbtn": True, "color": False,
-    "pm_free": False, "inline": True, "trend": True, "reqon": True,
-    # premium
-    "trial": True, "refer": True, "plans": [[7, "₹29"], [30, "₹79"], [90, "₹199"]],
-    # baaki
-    "rose": False, "maint": False, "testme": False, "groups": [],
-    # 🔗 links mode (search ka result nahi, sirf hamare link) + apne aap message
-    "lmode": True, "ltext": "", "lbtns": [], "acast": 12, "acast_to": "g",
+    "groups": [],          # maalik ne jin groups ko ijazat di (sirf inhi me bot kaam karta hai)
+    "blocked": [],         # jin groups ko maalik ne mana kiya
+    "maint": False,        # bot band (sirf maalik use kar sake)
+    # 🔗 ASB links: bot me koi bhi message likhe to hamare channel + kamai ke button
+    "lmode": True, "lgroup": False, "ltext": "", "lbtns": [],
+    "delmin": 10,
 }
 
 
@@ -47,7 +34,9 @@ class Settings:
     async def put(self, k, v):
         assert k in DEFAULTS
         self.v[k] = v
-        await db.set_meta("settings", {x: y for x, y in self.v.items() if y != DEFAULTS[x]})
+        saved = await db.get_meta("settings", {}) or {}       # purani (movie wali) settings bhi waisi hi rahen
+        saved.update({x: y for x, y in self.v.items()})
+        await db.set_meta("settings", saved)
 
     def group_ids(self):
         gid = str(config.GROUP_ID)
@@ -56,6 +45,18 @@ class Settings:
 
     def group_ok(self, chat_id):
         return chat_id in self.group_ids()
+
+    async def approve(self, chat_id):
+        if not self.group_ok(chat_id):
+            await self.put("groups", self.v["groups"] + [chat_id])
+        if chat_id in self.v["blocked"]:
+            await self.put("blocked", [g for g in self.v["blocked"] if g != chat_id])
+
+    async def disapprove(self, chat_id):
+        if chat_id in self.v["groups"]:
+            await self.put("groups", [g for g in self.v["groups"] if g != chat_id])
+        if chat_id not in self.v["blocked"]:
+            await self.put("blocked", self.v["blocked"] + [chat_id])
 
 
 S = Settings()
@@ -69,7 +70,6 @@ class Bot:
     group_link = ""
     join_link = ""
     started = time.time()
-    bad = {"start"}          # setup me jo cheez abhi theek nahi (khaali = sab theek)
 
 
 bot = Bot()
@@ -77,15 +77,6 @@ bot = Bot()
 
 def is_owner(uid):
     return uid == config.OWNER_ID
-
-
-def premium(u):
-    """User document → kya abhi premium hai (maalik hamesha, jab tak "aam user ban kar test" on na ho)."""
-    if not u:
-        return False
-    if is_owner(u.get("_id")):
-        return not S["testme"]
-    return (u.get("pu") or 0) > time.time()
 
 
 def deep(payload):

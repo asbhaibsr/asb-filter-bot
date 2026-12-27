@@ -1,4 +1,4 @@
-# ASB Filter Bot
+# ASB Filter Bot (ASB Group Guard)
 # Copyright by - @asbhaibsr
 
 import asyncio
@@ -22,7 +22,7 @@ async def connect_db():
         try:
             await db.connect()
             await S.load()
-            log.info("database judi: %s", ", ".join(n for n, _c, _d in db.files))
+            log.info("database judi")
             return
         except Exception as e:
             log.error("Database nahi judi (%s). %s sec me dobara…", type(e).__name__, wait)

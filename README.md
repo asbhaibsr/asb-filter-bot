@@ -1,57 +1,62 @@
-# ASB Filter Bot
+# ASB Group Guard (@asfilter_bot)
 
 Copyright by - @asbhaibsr. Bina ijazat istemal mana hai.
 
-**Ye repo hamesha PRIVATE rakhna.** `config.py` me database aur API ki cheezein hain.
+**Ye repo PRIVATE rakhna.** `config.py` me database aur API ki cheezein hain.
+
+Ye bot ab **movie / file bot nahi** hai. Ye group ka security guard hai: gaali, gandi sticker / GIF / photo, spam, flood, fraud link,
+raid se group ko bachata hai, aur Rose jaisa group manage karta hai. Hamare saare ASB link (channel, ASB Links, ASB Rewards, Games)
+/start, welcome aur bot ke har jawab me rehte hain.
+
+⛔ **Apne aap koi broadcast nahi jata.** Sabko message sirf jab maalik khud bheje (/broadcast, /gcast, /ucast ya dashboard se).
 
 ## Koyeb par chalana
 
-1. Koyeb → **Create Service → GitHub** → `asb-filter-bot` chuno
-2. Instance: **Free** · Port: **8000** (Builder jo bhi ho, Buildpack ya Dockerfile, dono chalte hain)
-3. Environment variable, bas ek: `BOT_TOKEN` = @BotFather wala token
-4. **Deploy**
+1. Koyeb → **Create Service → GitHub** → `asb-filter-bot` chuno (pehle se juda hai to bas **Redeploy**)
+2. Instance: **Free** · Port: **8000**
+3. Environment variable, bas ek: `BOT_TOKEN`
+4. (Optional) `OPENAI_API_KEY` — AI se gandi photo / GIF pehchanne ke liye. Bina iske baaki sab chalta hai.
+5. **Deploy**
 
-**Repo private hai aur Koyeb "not found" bole:** github.com/settings/installations → Koyeb → Configure → Repository access me `asb-filter-bot` jodo → Save. Repo public karne ki zaroorat nahi.
+Bot ko har group me **admin** banao: delete messages, ban users, pin, invite rights. Log channel me bhi admin.
 
-Bot ko in sab me **admin** banao: file channel, join channel, log channel, group.
-Phir bot ko `/start` karo. Wo khud bata dega kya theek hai aur kya baaki hai (`/admin` → Setup check).
+## Ijazat (authorized groups)
 
-## Commands
+Bot sirf un groups me kaam karta hai jinhe maalik ne ijazat di hai (MongoDB me `asf_meta → settings.groups`).
+Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu karo / ❌ Nahi**. `/admin → 👥 Groups` me bhi.
 
-**User:** /start /request /top /new /premium /refer /alerts /me /redeem /asb /help
+## Kya kya hai
 
-**Maalik:** /admin me sab kuch button se. Seedhe:
-
-| Command | Kaam |
+| Cheez | Kaise |
 |---|---|
-| `/index` | Jude channel ki nayi files padho |
-| `/index all` | Saare channel shuru se padho |
-| `/index -100…` ya `@naam` ya `t.me/…` link | Naya channel jodo aur poora padho |
-| `/channels` | Jude channel aur unki ginti |
-| `/shortlink on` / `off` / `site key` | Shortlink |
-| `/addpremium ID din`, `/removepremium ID`, `/premiumusers` | Premium |
-| `/broadcast` (poochta hai: users / groups / dono), reply me `/gcast` = sirf groups, `/ucast` = sirf users | Sabko message |
-| `/linksmode on` / `off`, `/links` | 🔗 Links mode: search ka result nahi — koi kuch bhi likhe, hamare channel + kamai ke button. Wahin ⏰ auto message (har 6 / 12 / 24 ghante groups ko) |
-| `/requests`, `/ban ID`, `/unban ID` | Users |
-| `/delfile naam` | File list se hatao |
-| `/stats`, `/check`, `/logs`, `/restart` | Haalat |
+| 🧠 Gaali | Hindi, Hinglish, English. Badli spelling, number (`ch0d`), nishan (`ch*tiya`, `m.c`), alag akshar (`c h u t i y a`), ajeeb font, lambi kheenchi (`chuuuutiya`), Devanagari. Aam shabd (chutti, gandi, class, chod do…) gaali nahi. Group apne shabd jode: `/addword`, kabhi gaali nahi: `/allowword`. `strict` mode me halki gaali bhi. |
+| 🖼 Sticker / GIF / photo | Reply karke `/blockmedia` (wahi file + milti julti — fingerprint), `/blockpack` (poora pack). Maalik saare groups ke liye `/gblock`. AI check sirf `OPENAI_API_KEY` ke saath. |
+| ⚠️ Warning | 1 = warning, 2 = aakhri warning, 3 = mute (time `/settings` se). Baar baar = lamba mute + admin ke liye Ban button. Band media par seedha mute / ban (setting). |
+| 🛡 Suraksha | Flood, ek hi message baar baar, sticker spam, fraud / phishing link, nakli giveaway, har link band (`/antilink`), raid (1 min me 10 log → lockdown), bot rok, nakli admin ka naam, naye member ki rok, captcha |
+| ⚙️ Panel | Group me `/settings` — sab kuch button se, Hinglish / English |
+| 📊 Hisaab | Group me `/stats`, `/reports`, `/warnings`. Maalik ka `/admin` dashboard: saare groups, members, delete, gaali, media, warnings, mute / ban, aakhri actions, har group ki ginti |
+| 💾 Backup | Naya bot pehli baar chalte hi poora purana data file me log channel + maalik ko. Har hafte backup. Group ka `/backup` `/restore` |
 
-Channel ka koi message bot ko forward karo to wo channel jodne ka button aata hai.
-Koi file bot ko bhejo to wo file channel me jaati hai aur uska link mil jata hai.
+Saari commands bot me `/help` likh kar dekho.
+
+## Data
+
+Purana data kabhi delete nahi hota: purane bot ke `users` / `groups` sirf padhe jate hain. Movie files wali databases ab kholi hi nahi jatin,
+unka data waisa hi pada hai. Purana movie bot ka code `backup-movie-bot-2026-12-27` branch me hai.
+Naya data: `asf_users`, `asf_groups`, `asf_meta`, `asf_gm_*` (settings, warns, notes, filters, media, logs, ginti).
 
 ## Kahan kya likha hai
 
 | Jagah | Kaam |
 |---|---|
-| `config.py` | IDs, database, links |
-| `core/ui.py`, `core/results.py` | Bot ke saare message, button aur search ka look |
-| `core/indexer.py` | Channel ki files padhna |
-| `core/access.py` | Channel join → shortlink → file ka raasta |
-| `core/text.py` | File ka naam aur galat spelling samajhna |
-| `core/store.py` | Database (nayi cheezein `asf_` naam se, purana data sirf padha jata hai) |
-| `core/stream.py`, `web/` | Stream / Download |
-| `plugins/admin.py` | Admin panel |
-| `plugins/group_manage.py` | Group commands (default band) |
+| `core/abuse.py` | Gaali pakadne ka engine |
+| `core/media.py` | Sticker / GIF / photo (fingerprint, pack, AI) |
+| `core/guard.py` | Link, fraud, giveaway, flood, spam, raid, lock ki pehchan |
+| `core/lang.py` | Hinglish / English message |
+| `plugins/guard.py` | Har message ki jaanch, warning ladder, naye member, captcha, welcome |
+| `plugins/group_cmds.py` | Group admin ke commands |
+| `plugins/panel.py` | `/settings` panel aur warning ke button |
+| `plugins/admin.py`, `plugins/commands.py` | Maalik ka dashboard, broadcast, groups ki ijazat |
 
 ## Test
 
@@ -59,4 +64,4 @@ Koi file bot ko bhejo to wo file channel me jaati hai aur uska link mil jata hai
 
 ## Credit
 
-`plugins/group_manage.py` aur `core/gm.py` ka kuch hissa [VJ-FILTER-BOT](https://github.com/VJBots/VJ-FILTER-BOT) (@VJ_Bots, YT @Tech_VJ, GPL-2.0) se hai. Uska license `LICENSE-group-manage.txt` me hai.
+Group commands ka kuch hissa [VJ-FILTER-BOT](https://github.com/VJBots/VJ-FILTER-BOT) (@VJ_Bots, YT @Tech_VJ, GPL-2.0) se hai. Uska license `LICENSE-group-manage.txt` me hai.

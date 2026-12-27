@@ -1,7 +1,7 @@
 # Nakli Telegram: users, group, channel. Bot ke asli handlers isi par chalte hain.
-import asyncio
 import html
 import importlib
+import io
 import itertools
 import pathlib
 
@@ -15,6 +15,8 @@ from tests.fakes import Mongo
 
 HANDLERS = []
 for f in sorted((pathlib.Path(__file__).parent.parent / "plugins").glob("*.py")):
+    if f.stem == "__init__":
+        continue
     mod = importlib.import_module("plugins." + f.stem)
     for name in list(vars(mod)):
         for kind, flt, grp in getattr(getattr(mod, name), "handlers", []):
@@ -42,8 +44,8 @@ class Stop(Exception):
     pass
 
 
-def person(uid, name="Ali", username=None, bot=False):
-    return Obj(id=uid, first_name=name, last_name="", username=username, is_bot=bot, mention=f"<a href=\"tg://user?id={uid}\">{html.escape(name)}</a>")
+def person(uid, name="Ali", username=None, bot=False, last=""):
+    return Obj(id=uid, first_name=name, last_name=last, username=username, is_bot=bot, mention=f"<a href=\"tg://user?id={uid}\">{html.escape(name)}</a>")
 
 
 def html_ok(t):
@@ -55,7 +57,7 @@ def html_ok(t):
             assert st and st[-1] == m.group(2), t
             st.pop()
         else:
-            assert m.group(2) in ("b", "i", "u", "s", "a", "code", "pre"), t
+            assert m.group(2) in ("b", "i", "u", "s", "a", "code", "pre", "blockquote"), t
             st.append(m.group(2))
     assert not st, t
 
@@ -66,6 +68,9 @@ class Msg(Obj):
 
     async def reply(self, text, reply_markup=None, disable_web_page_preview=None, quote=None, reply_to_message_id=None):
         return await self._w.send_message(self.chat.id, text, reply_markup=reply_markup)
+
+    async def reply_cached_media(self, file_id, caption="", reply_markup=None):
+        return self._w._mk(self.chat.id, document=Obj(file_id=file_id), caption=Str(caption), reply_markup=reply_markup)
 
     async def edit_text(self, text, reply_markup=None, disable_web_page_preview=None):
         html_ok(text)
@@ -81,6 +86,9 @@ class Msg(Obj):
     async def delete(self):
         self._w.gone.add((self.chat.id, self.id))
 
+    async def pin(self, disable_notification=None):
+        self._w.pinned.append(self.id)
+
 
 def repr_kb(k):
     return [[(b.text, b.callback_data, b.url) for b in r] for r in k.inline_keyboard] if k else None
@@ -91,20 +99,18 @@ class World:
 
     def __init__(self):
         self.ids = itertools.count(100)
-        self.out = []                      # bot ne jo bheja: Msg
-        self.gone = set()
-        self.members = {}                  # (chat, uid) → status
-        self.posts = {}                    # file channel: id → Msg
-        self.chan = {}                     # doosre channel: chat → {id: Msg}
-        self.blocked = set()
-        self.answers, self.said = [], {}
-        self.chats = {}
-        self.dead = set()                  # jahan bot nahi ja sakta
-        self.reacts, self.inline, self.cmds, self.approved = [], [], [], []
+        self.out, self.gone, self.members, self.said = [], set(), {}, {}
+        self.blocked, self.dead, self.answers, self.chats = set(), set(), [], {}
+        self.cmds, self.restricted, self.banned, self.unbanned, self.perms, self.pinned, self.files = [], {}, [], [], [], [], {}
         A = enums.ChatMemberStatus.ADMINISTRATOR
-        for cid, title, typ in ((config.FILE_CHANNEL, "ASB Files", "CHANNEL"), (config.AUTH_CHANNEL, "ASB Updates", "CHANNEL"), (config.LOG_CHANNEL, "ASB Log", "CHANNEL"), (config.GROUP_ID, "ASB Search", "SUPERGROUP")):
-            self.chats[cid] = Obj(id=cid, title=title, type=enums.ChatType[typ])
+        for cid, title, typ in ((config.LOG_CHANNEL, "ASB Log", "CHANNEL"), (config.GROUP_ID, "ASB Group", "SUPERGROUP")):
+            self.chats[cid] = Obj(id=cid, title=title, type=enums.ChatType[typ], permissions=Obj(can_send_messages=True, can_send_media_messages=True))
             self.members[(cid, self.me)] = A
+
+    def group(self, cid, title="Doosra Group"):
+        self.chats[cid] = Obj(id=cid, title=title, type=enums.ChatType.SUPERGROUP, permissions=Obj(can_send_messages=True))
+        self.members[(cid, self.me)] = enums.ChatMemberStatus.ADMINISTRATOR
+        return self.chats[cid]
 
     # ── bot ke functions ──
     def _mk(self, chat_id, **k):
@@ -121,12 +127,6 @@ class World:
 
     async def send_message(self, chat_id, text, reply_markup=None, disable_web_page_preview=None, reply_to_message_id=None, disable_notification=None):
         self._can(chat_id)
-        if self.chats.get(chat_id) and self.chats[chat_id].type == enums.ChatType.CHANNEL:
-            if (chat_id, self.me) not in self.members:
-                raise errors.PeerIdInvalid()
-            if disable_notification:                       # "aakhri number" wala test message
-                p = self.chan.get(chat_id, self.posts)
-                return Msg(id=max(p, default=0) + 1, chat=self.chats[chat_id], _w=self)
         html_ok(text)
         assert 0 < len(text) <= 4096
         return self._mk(chat_id, text=Str(text), reply_markup=reply_markup)
@@ -137,63 +137,69 @@ class World:
         assert len(caption) <= 1024
         return self._mk(chat_id, photo=photo, caption=Str(caption), reply_markup=reply_markup)
 
-    async def send_cached_media(self, chat_id, file_id, caption="", reply_markup=None, protect_content=None, reply_to_message_id=None):
-        self._can(chat_id)
-        html_ok(caption)
-        return self._mk(chat_id, document=Obj(file_id=file_id), caption=Str(caption), reply_markup=reply_markup, protect=protect_content)
-
     async def send_document(self, chat_id, document, file_name=None, caption=""):
         self._can(chat_id)
         return self._mk(chat_id, document=document, data=document.getvalue(), file_name=file_name, caption=Str(caption))
 
     async def copy_message(self, chat_id, from_chat, mid):
         self._can(chat_id)
-        if self.chats.get(chat_id) and self.chats[chat_id].type == enums.ChatType.CHANNEL:
-            src = self.said[mid]
-            return self.post(max(self.posts, default=0) + 1, src.document.file_name, src.document.file_size)
         return self._mk(chat_id, text=Str("COPY"), copy=(from_chat, mid))
 
     async def delete_messages(self, chat_id, ids):
+        ids = ids if isinstance(ids, list) else [ids]
         self.gone |= {(chat_id, i) for i in ids}
-
-    async def get_messages(self, chat_id, ids):
-        if (chat_id, self.me) not in self.members:
-            raise errors.PeerIdInvalid()
-        src = self.chan.get(chat_id, self.posts)
-        one = lambda i: src.get(i) or Msg(id=i, empty=True)
-        return one(ids) if isinstance(ids, int) else [one(i) for i in ids]
+        return len(ids)
 
     async def get_chat(self, cid):
-        if isinstance(cid, str):
-            cid = next((k for k, c in self.chats.items() if c.username == cid), 0)
         if cid not in self.chats:
             raise errors.PeerIdInvalid()
         return self.chats[cid]
 
-    async def send_reaction(self, chat_id, mid, emoji=None):
-        self.reacts.append((chat_id, mid, emoji))
-
     async def set_bot_commands(self, cmds, scope=None):
         self.cmds.append((type(scope).__name__, [c.command for c in cmds]))
 
-    async def approve_chat_join_request(self, chat, uid):
-        self.approved.append(uid)
-
     async def get_chat_member(self, cid, uid):
+        uid = self.me if uid == "me" else uid
         if (cid, self.me) not in self.members:
             raise errors.PeerIdInvalid()
         if (cid, uid) not in self.members:
             raise errors.UserNotParticipant()
         return Obj(status=self.members[(cid, uid)], user=person(uid))
 
+    async def get_chat_members(self, cid, filter=None):
+        for (c, uid), st in list(self.members.items()):
+            if c == cid and st in (enums.ChatMemberStatus.ADMINISTRATOR, enums.ChatMemberStatus.OWNER):
+                yield Obj(status=st, user=self.people.get(uid) or person(uid, bot=uid == self.me))
+
     async def get_chat_members_count(self, cid):
-        return 5
+        return 42
+
+    async def get_users(self, x):
+        return self.people.get(x) or person(int(x) if str(x).lstrip("-").isdigit() else 555, "Koi")
+
+    async def restrict_chat_member(self, chat, uid, perms, until_date=None):
+        self.restricted[(chat, uid)] = (perms, until_date)
+
+    async def ban_chat_member(self, chat, uid, until_date=None):
+        self.banned.append((chat, uid))
+
+    async def unban_chat_member(self, chat, uid):
+        self.unbanned.append((chat, uid))
+
+    async def set_chat_permissions(self, chat, perms):
+        self.perms.append((chat, perms))
+
+    async def promote_chat_member(self, chat, uid, privileges=None):
+        self.members[(chat, uid)] = enums.ChatMemberStatus.ADMINISTRATOR
+
+    async def unpin_chat_message(self, chat):
+        pass
+
+    async def download_media(self, file_id, in_memory=False):
+        return io.BytesIO(self.files[file_id])
 
     async def create_chat_invite_link(self, cid, name=None, creates_join_request=None):
-        return Obj(invite_link=f"https://t.me/+inv{abs(cid) % 1000}{'r' if creates_join_request else ''}")
-
-    async def answer(self, *a):
-        pass
+        return Obj(invite_link=f"https://t.me/+inv{abs(cid) % 1000}")
 
     # ── test karne wale ki taraf se ──
     async def _run(self, kind, up):
@@ -219,87 +225,43 @@ class World:
         return self.out[n:]
 
     async def press(self, user, msg, label):
-        """label wala button dabao. URL ho to t.me/...start= wala khud start kar deta hai."""
         b = next((b for r in (msg.reply_markup.inline_keyboard if msg.reply_markup else []) for b in r if label in b.text), None)
         assert b, (label, repr_kb(msg.reply_markup))
         n = len(self.out)
         if b.url:
-            if "?start=" in b.url and "asfilter_bot" in b.url:
-                await self.say(user, "/start " + b.url.split("?start=")[1])
-                return self.out[n:]
             return b.url
         q = Obj(data=b.callback_data, from_user=user, message=msg, _client=self)
 
         async def answer(text=None, show_alert=None):
             if text:
-                assert len(text) <= 200
+                assert len(text) <= 200, text
                 self.answers.append(text)
         q.answer = answer
         await self._run("callback", q)
         return self.out[n:]
 
-    async def member(self, chat_id, user, old, new, by=None):
-        """Kisi ki sadasyata badli (join / admin)."""
-        S_ = enums.ChatMemberStatus
-        n = len(self.out)
-        if new:
-            self.members[(chat_id, user.id)] = S_[new]
-        else:
-            self.members.pop((chat_id, user.id), None)
-        await self._run("member", Obj(chat=self.chats[chat_id], from_user=by or user, old_chat_member=Obj(status=S_[old], user=user) if old else None,
-                                      new_chat_member=Obj(status=S_[new], user=user) if new else None))
-        return self.out[n:]
 
-    async def ask_inline(self, user, text):
-        got = {}
-
-        async def answer(rows, **k):
-            got.update(rows=rows, **k)
-        await self._run("inline", Obj(query=text, from_user=user, answer=answer))
-        return got
-
-    def post(self, mid, name, size=1_400_000_000, caption=None, mime="video/x-matroska", chat=None):
-        posts = self.chan.setdefault(chat, {}) if chat else self.posts
-        posts[mid] = Msg(id=mid, chat=self.chats[chat or config.FILE_CHANNEL], media=True, caption=Str(caption) if caption else None, _w=self,
-                              document=Obj(file_id=f"F:{mid}", file_name=name, file_size=size, mime_type=mime))
-        return posts[mid]
-
-    async def new_post(self, *a, **k):
-        await self._run("message", self.post(*a, **k))
-
-
-async def make(old_users=0, links=False):
-    """Taaza bot + taaza database. links=True: 🔗 links mode (asli bot me pehle se on)."""
-    from core import access, indexer, logs, promo, results, rush, stream, wait
-    from plugins import search
+async def make():
+    """Taaza bot + taaza database."""
+    from core import gm, guard, logs, promo, util, wait
+    from plugins import guard as pg
     w, mongo = World(), Mongo()
-    old = mongo(config.DATABASE_URI)["x"]
-    for i in range(old_users):
-        old["users"].d[i] = {"_id": i, "id": 5000 + i, "name": f"Purana {i}"}
+    w.people = {}
     st = Store(mongo)
     state.db.__dict__.clear()
     state.db.__dict__.update(st.__dict__)
     await state.db.connect()
     state.S.v = dict(state.DEFAULTS)
-    state.S.v["groups"] = []
-    state.S.v["lmode"] = links
-    state.S.v["acast"] = 12 if links else 0
-    for d in (promo.SEEN, promo.LASTU, promo.LASTC):
+    for d in (promo.SEEN, promo.LASTU, promo.LASTC, gm._ADMIN, gm._ROWS, gm._CHAT, gm._MEDIA, util.TOLD, wait._W, pg.NOTED, pg.ADMINS, guard.JOINED):
         d.clear()
+    for win in (guard.FLOOD, guard.REPEAT, guard.STICKERS, guard.JOINS):
+        win.d.clear()
+    pg._GW.update(at=0, w=[])
     promo.cast.update(on=False, stop=False)
     b = state.bot
-    rush.line.__init__()
-    stream.meter.__init__()
     logs.LINES.clear()
-    b.bad = {"start"}
-    b.client, b.id, b.username, b.group_link, b.join_link = w, w.me, "asfilter_bot", "https://t.me/asbsearch", "https://t.me/+join"
-    for d in (access.MEMBER, access.MEDIA, access.TOLD, results.LIVE, results.ASKED, wait._W, search.LAST):
-        d.clear()
-    indexer.state.update(on=False, stop=False, at=0, top=0, saved=0, seen=0, error="", done=0)
-    indexer.TOP.clear()
+    b.client, b.id, b.username, b.group_link = w, w.me, "asfilter_bot", "https://t.me/asbgroup"
     aiohttp.CALLS.clear()
-    aiohttp.RESPONSES["fn"] = lambda url, p: {"status": "success", "shortenedUrl": "https://up.asbrewards.online/abc" + str(len(aiohttp.CALLS))}
-    w.mongo, w.old = mongo, old
-    real = asyncio.sleep
-    w.real_sleep = real
+    w.mongo = mongo
+    w.old = mongo(config.DATABASE_URI)["x"]
     return w

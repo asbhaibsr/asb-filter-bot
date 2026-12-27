@@ -1,9 +1,8 @@
 # ASB Filter Bot
 # Copyright by - @asbhaibsr
 #
-# 🔗 Links mode: movie / file search ka result nahi — koi kuch bhi likhe, hamare saare channel
-# aur kamai (ASB Links shortlink, ASB Rewards, Games) ke button jate hain.
-# Saath me: groups ki list, sabko / groups ko message, aur apne aap jaane wala message.
+# 🔗 ASB links: bot ko koi kuch bhi likhe, hamare saare channel aur kamai (ASB Links, ASB Rewards, Games) ke button.
+# Saath me: groups ki list aur sabko / groups ko message — SIRF jab maalik khud bheje (apne aap koi message nahi jata).
 
 import asyncio
 import logging
@@ -12,8 +11,8 @@ import time
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 
 import config
-from core import access, rich, ui
-from core import text as T
+from core import rich, ui
+from core.util import esc, later_delete, span
 from core.state import S, bot, db
 
 log = logging.getLogger("promo")
@@ -35,7 +34,7 @@ def buttons():
     """Admin ne badle hon to wahi, warna pehle se bane button (2-2 ek line me)."""
     rows = [x for x in (S["lbtns"] or []) if isinstance(x, (list, tuple)) and len(x) == 2 and str(x[1]).startswith(("http://", "https://", "tg://"))]
     if not rows:
-        rows = [["📢 ASB Channel", config.CHANNEL_LINK], ["🎁 Free Codes channel", bot.join_link or config.FREECODES_LINK],
+        rows = [["📢 ASB Channel", config.CHANNEL_LINK], ["🎁 Free Codes channel", config.FREECODES_LINK],
                 ["💸 Link se kamao", config.ASB_LINKS], ["🎁 ASB Rewards", config.ASB_REWARDS_BOT],
                 ["✅ Payment proof", config.PROOF_LINK], ["🎮 ASB Games", config.ASB_GAMES],
                 ["👥 Group", bot.group_link or config.ASB_WEBSITE], ["🌐 Website", config.ASB_WEBSITE]]
@@ -45,7 +44,7 @@ def buttons():
 
 def card(name=""):
     try:
-        text = (S["ltext"] or TEXT).replace("{name}", T.esc(name or "Dost"))
+        text = (S["ltext"] or TEXT).replace("{name}", esc(name or "Dost"))
     except Exception:
         text = TEXT.replace("{name}", "Dost")
     return text, ui.kb(*buttons())
@@ -66,7 +65,7 @@ async def seen(chat):
 
 
 async def reply(client, message):
-    """Links mode: kisi bhi message par link wala card. Group me ek user ko 2 min me ek hi baar (spam na lage)."""
+    """Kisi bhi message par link wala card. Group me ek user ko 2 min me ek hi baar (spam na lage)."""
     user = message.from_user
     if not user or user.is_bot:
         return
@@ -89,7 +88,7 @@ async def reply(client, message):
         log.info("links card: %s", e)
         return
     if not pm and k:
-        await access.later_delete(chat, [k.id], S["delmin"])
+        await later_delete(chat, [k.id], S["delmin"])
 
 
 # ───────── kisko bhejna hai ─────────
@@ -141,7 +140,7 @@ async def send_all(client, target, send, status=None, title="📣"):
                 break
             except FloodWait as e:
                 await asyncio.sleep(min(e.value, 120) + 1)
-            except (UserIsBlocked, InputUserDeactivated, PeerIdInvalid) as e:
+            except (UserIsBlocked, InputUserDeactivated, PeerIdInvalid):
                 got["blocked"] += 1
                 if grp:
                     await _mark_gone(cid)
@@ -169,41 +168,4 @@ async def send_all(client, target, send, status=None, title="📣"):
 def report(got, began, stopped=False):
     return (f"{'🛑 Rok diya' if stopped else '✅ Bhej diya'}\n\n"
             f"📬 Pahuncha: <b>{got['done']}</b> (👥 {got['groups']} group · 👤 {got['users']} user)\n"
-            f"🚫 Bot hataya / band kiya: {got['blocked']}\n⚠️ Nahi gaya: {got['fail']}\n⏱ {T.span(time.time() - began)}")
-
-
-# ───────── apne aap jaane wala message ─────────
-async def auto(client):
-    hours = int(S["acast"] or 0)
-    if not hours or cast["on"]:
-        return
-    last = int(await db.get_meta("acast_last", 0) or 0)
-    if time.time() - last < hours * 3600:
-        return
-    await db.set_meta("acast_last", int(time.time()))
-    cast.update(on=True, stop=False)
-    began = time.time()
-    try:
-        old = {}
-        async for g in db.groups.find({"am": {"$exists": True}}, {"am": 1}):
-            old[g["_id"]] = g["am"]
-
-        async def one(cid):
-            text, markup = card("Dosto")
-            k = await rich.send(client, cid, text, markup)
-            if cid < 0 and k:
-                if old.get(cid):                           # pichhla auto message hata do — group me kachra na ho
-                    try:
-                        await client.delete_messages(cid, [old[cid]])
-                    except Exception:
-                        pass
-                await db.groups.update_one({"_id": cid}, {"$set": {"am": k.id, "gone": False}}, upsert=True)
-            return k
-
-        got = await send_all(client, S["acast_to"] or "g", one)
-        try:
-            await client.send_message(config.LOG_CHANNEL, "⏰ <b>Auto message</b> (har " + str(hours) + " ghante)\n" + report(got, began))
-        except Exception:
-            pass
-    finally:
-        cast["on"] = False
+            f"🚫 Bot hataya / band kiya: {got['blocked']}\n⚠️ Nahi gaya: {got['fail']}\n⏱ {span(time.time() - began)}")

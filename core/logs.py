@@ -63,7 +63,7 @@ async def flush_owner(client):
         t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         lines.append(f"{ic} <code>{t}</code>" + (f" (+{n})" if n else ""))
     try:
-        await client.send_message(config.OWNER_ID, "🐞 <b>Movie bot — galti pakdi gayi</b>\n\n" + "\n\n".join(lines)[:3800])
+        await client.send_message(config.OWNER_ID, "🐞 <b>ASB Guard — galti pakdi gayi</b>\n\n" + "\n\n".join(lines)[:3800])
     except Exception:
         pass
 
