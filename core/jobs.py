@@ -13,7 +13,7 @@ import aiohttp
 from pyrogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 import config
-from core import access, indexer, stream, ui
+from core import access, indexer, promo, stream, ui
 from core.shortlink import shorten
 from core.state import S, bot, db
 from core.text import esc, span
@@ -201,7 +201,7 @@ async def make_join_link(client, chat):
 USER_CMDS = [("start", "Bot shuru karo"), ("request", "File mangao"), ("top", "Is hafte ki pasand"), ("new", "Nayi files"), ("premium", "Premium plan"),
              ("refer", "Dost lao, premium pao"), ("alerts", "File aate hi khabar"), ("me", "Mera account"), ("redeem", "Gift code dalo"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
 OWNER_CMDS = [("admin", "Admin panel"), ("index", "Channel ki saari files padho"), ("channels", "Jude hue channel"), ("stats", "Poori ginti"), ("check", "Setup check"),
-              ("addpremium", "ID din: premium do"), ("removepremium", "ID: premium hatao"), ("premiumusers", "Premium list"), ("broadcast", "Sabko message"),
+              ("addpremium", "ID din: premium do"), ("removepremium", "ID: premium hatao"), ("premiumusers", "Premium list"), ("broadcast", "Sabko message (users / groups)"), ("gcast", "Reply: sirf groups ko"), ("linksmode", "on / off: sirf hamare link"),
               ("shortlink", "on / off / site key"), ("requests", "Logon ki request"), ("ban", "ID: user ban"), ("unban", "ID: ban hatao"), ("delfile", "naam: file list se hatao"),
               ("logs", "Aakhri galtiyan"), ("restart", "Bot dobara chalu")]
 GROUP_CMDS = [("request", "File mangao"), ("top", "Is hafte ki pasand"), ("new", "Nayi files"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
@@ -248,7 +248,7 @@ async def bandwidth(client):
 def start_all(client):
     todo = [every(15, deleter, client, first=10), every(1800, reminders, client, first=60), every(6 * 3600, weekly_backup, client, first=900),
             every(600, keep_awake, first=30), every(6 * 3600, indexer.quiet, client, first=6 * 3600), every(90, heal, client, first=90),
-            every(60, bandwidth, client, first=60), every(86400, db.clean_top, first=3600), once(on_start, client)]
+            every(60, bandwidth, client, first=60), every(86400, db.clean_top, first=3600), every(300, promo.auto, client, first=900), once(on_start, client)]
     return [asyncio.ensure_future(t) for t in todo]
 
 

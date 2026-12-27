@@ -44,6 +44,7 @@ class Store:
         self.tops = main["asf_top"]
         self.old_users = main["users"]                   # sirf padhne ke liye
         self.old_groups = main["groups"]                 # sirf padhne ke liye
+        self.groups = main["asf_groups"]                 # bot jin groups me hai (sabko message ke liye)
         self.files, self.dead = [], []
         for i, uri in enumerate(dict.fromkeys(config.FILE_DB_URIS), 1):
             if uri == config.DATABASE_URI:

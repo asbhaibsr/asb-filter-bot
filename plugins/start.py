@@ -10,7 +10,7 @@ from pyrogram import Client, filters
 from pyrogram.errors import MessageNotModified
 
 import config
-from core import access, jobs, results, rich, rush, ui, wait
+from core import access, jobs, promo, results, rich, rush, ui, wait
 from core import text as T
 from core.state import S, db, deep, is_owner, premium
 
@@ -76,6 +76,8 @@ async def start_cmd(client, message):
         return await rich.send(client, user.id, ui.premium_text(u), ui.premium_kb(u))
     if arg == "asb":
         return await message.reply(ui.asb_text(), reply_markup=ui.asb_kb())
+    if S["lmode"] and not is_owner(user.id):              # 🔗 links mode: menu ki jagah hamare saare link
+        return await rich.send(client, user.id, *promo.card(user.first_name))
     await home(client, user, u)
     if is_owner(user.id):
         await jobs.set_commands(client)                    # maalik ke commands tabhi lagte hain jab wo bot khol chuka ho
@@ -132,6 +134,8 @@ async def listing(kind, uid, pm):
 
 async def browse(client, message, user, cmd):
     pm = message.chat.id == user.id
+    if S["lmode"]:
+        return await promo.reply(client, message)
     if not pm and not await rush.line.enter(message.chat.id):
         return
     text, markup = await listing("new" if cmd == "new" else "top", user.id, pm)
@@ -387,6 +391,8 @@ async def pm_text(client, message):
         return await redeem(client, user.id, message.text)
     if what == "req":
         return await message.reply(await save_request(client, user, message.text), reply_markup=ui.kb(ui.BACK))
+    if S["lmode"] and what != "alert":                    # 🔗 links mode: kuch bhi likho, hamare link
+        return await promo.reply(client, message)
     prem = premium({**u, "_id": user.id})
     if what == "alert" and prem:
         p = T.parse_query(message.text)

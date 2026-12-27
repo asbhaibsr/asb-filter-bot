@@ -30,7 +30,9 @@ Phir bot ko `/start` karo. Wo khud bata dega kya theek hai aur kya baaki hai (`/
 | `/channels` | Jude channel aur unki ginti |
 | `/shortlink on` / `off` / `site key` | Shortlink |
 | `/addpremium ID din`, `/removepremium ID`, `/premiumusers` | Premium |
-| `/broadcast`, `/requests`, `/ban ID`, `/unban ID` | Users |
+| `/broadcast` (poochta hai: users / groups / dono), reply me `/gcast` = sirf groups, `/ucast` = sirf users | Sabko message |
+| `/linksmode on` / `off`, `/links` | 🔗 Links mode: search ka result nahi — koi kuch bhi likhe, hamare channel + kamai ke button. Wahin ⏰ auto message (har 6 / 12 / 24 ghante groups ko) |
+| `/requests`, `/ban ID`, `/unban ID` | Users |
 | `/delfile naam` | File list se hatao |
 | `/stats`, `/check`, `/logs`, `/restart` | Haalat |
 

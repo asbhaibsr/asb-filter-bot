@@ -142,12 +142,30 @@ async def shortlink_cmd(client, message):
     await rich.send(client, message.chat.id, text, markup)
 
 
-@Client.on_message(filters.command("broadcast") & mine)
+@Client.on_message(filters.command(["broadcast", "gcast", "ucast"]) & mine)
 async def broadcast_cmd(client, message):
-    if message.reply_to_message:
-        return await message.reply_to_message.reply("📣 Ye message sabko bhej dun?", quote=True, reply_markup=ui.kb([rich.green(ui.b("✅ Haan, bhejo", f"bc|go|{message.reply_to_message.id}")), ui.b("❌ Nahi", "adm")]))
+    """/broadcast = poochho kisko · /gcast = sirf groups · /ucast = sirf users (kisi message ke reply me)"""
+    cmd = message.command[0].lower()
+    r = message.reply_to_message
+    if r and cmd in ("gcast", "ucast"):
+        t = "g" if cmd == "gcast" else "u"
+        return await r.reply(f"📣 Ye message <b>{'saare groups' if t == 'g' else 'saare users'}</b> ko bhej dun?", quote=True,
+                             reply_markup=ui.kb([rich.green(ui.b("✅ Haan, bhejo", f"bc|go|{r.id}|{t}")), ui.b("❌ Nahi", "adm")]))
+    if r:
+        return await r.reply("📣 Ye message <b>kisko</b> bhejun?", quote=True, reply_markup=A.cast_kb(r.id))
     wait.ask(message.from_user.id, "adm_cast")
-    await message.reply("📣 Jo sabko bhejna hai wo yahan bhejo. Bhejne se pehle ek baar poochunga.")
+    await message.reply("📣 Jo bhejna hai wo yahan bhejo (text, photo, video…). Phir poochunga: users, groups ya dono.\n\n"
+                        "Tip: kisi message ke reply me <code>/gcast</code> = sirf groups, <code>/ucast</code> = sirf users.")
+
+
+@Client.on_message(filters.command(["linksmode", "links"]) & mine)
+async def linksmode_cmd(client, message):
+    """/linksmode on|off — search ki jagah sirf hamare link. /links — page"""
+    arg = (message.command[1].lower() if len(message.command) > 1 else "")
+    if arg in ("on", "off"):
+        await S.put("lmode", arg == "on")
+    text, markup = await A.page_promo()
+    await message.reply(text, reply_markup=markup, disable_web_page_preview=True)
 
 
 @Client.on_message(filters.command("delfile") & mine)

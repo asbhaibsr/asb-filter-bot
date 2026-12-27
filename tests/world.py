@@ -268,9 +268,9 @@ class World:
         await self._run("message", self.post(*a, **k))
 
 
-async def make(old_users=0):
-    """Taaza bot + taaza database."""
-    from core import access, indexer, logs, results, rush, stream, wait
+async def make(old_users=0, links=False):
+    """Taaza bot + taaza database. links=True: 🔗 links mode (asli bot me pehle se on)."""
+    from core import access, indexer, logs, promo, results, rush, stream, wait
     from plugins import search
     w, mongo = World(), Mongo()
     old = mongo(config.DATABASE_URI)["x"]
@@ -282,6 +282,11 @@ async def make(old_users=0):
     await state.db.connect()
     state.S.v = dict(state.DEFAULTS)
     state.S.v["groups"] = []
+    state.S.v["lmode"] = links
+    state.S.v["acast"] = 12 if links else 0
+    for d in (promo.SEEN, promo.LASTU, promo.LASTC):
+        d.clear()
+    promo.cast.update(on=False, stop=False)
     b = state.bot
     rush.line.__init__()
     stream.meter.__init__()

@@ -323,7 +323,7 @@ def test_owner_commands():
         await w.press(OWNER, d, "Jawan")
         assert not (await db.search(__import__("core.text", fromlist=["x"]).parse_query("jawan")))[0]
         k = (await w.say(OWNER, "/broadcast", reply_to_message=await w.send_message(OWNER.id, "Eid Mubarak")))[-1]
-        assert "sabko bhej dun" in k.text
+        assert "kisko" in k.text
     run(go)
 
 

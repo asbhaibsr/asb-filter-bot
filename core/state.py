@@ -28,6 +28,8 @@ DEFAULTS = {
     "trial": True, "refer": True, "plans": [[7, "₹29"], [30, "₹79"], [90, "₹199"]],
     # baaki
     "rose": False, "maint": False, "testme": False, "groups": [],
+    # 🔗 links mode (search ka result nahi, sirf hamare link) + apne aap message
+    "lmode": True, "ltext": "", "lbtns": [], "acast": 12, "acast_to": "g",
 }
 
 

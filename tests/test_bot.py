@@ -337,7 +337,7 @@ def test_admin():
         w.blocked.add(802)
         await w.press(OWNER, adm, "Wapas"), await w.press(OWNER, adm, "Admin panel"), await w.press(OWNER, adm, "Sabko message")
         ask = (await w.say(OWNER, "Eid Mubarak"))[-1]
-        await w.press(OWNER, ask, "Haan")
+        await w.press(OWNER, ask, "Users ko")
         for _ in range(400):
             await asyncio.sleep(0)
         got = {m.chat.id for m in w.out if m.copy}

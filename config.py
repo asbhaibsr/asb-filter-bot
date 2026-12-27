@@ -52,6 +52,8 @@ ASB_REWARDS_BOT = env("ASB_REWARDS_BOT", "https://t.me/ASBFreeCodesBot")
 ASB_GAMES = env("ASB_GAMES", "https://asbrewards.online/tn/games")
 ASB_LINKS = env("ASB_LINKS", "https://up.asbrewards.online/")
 ASB_WEBSITE = env("ASB_WEBSITE", "https://asbrewards.online/")
+FREECODES_LINK = env("FREECODES_LINK", "https://t.me/asfreecodes")
+PROOF_LINK = env("PROOF_LINK", "https://t.me/+_AFQYKV8UNdjMjFl")      # Payment Proof channel
 
 # ── Server (Koyeb PORT aur domain khud deta hai) ──
 PORT = _int("PORT", 8000)

@@ -9,7 +9,7 @@ import time
 from pyrogram import Client, filters
 from pyrogram.types import InlineQueryResultArticle, InputTextMessageContent
 
-from core import access, results, rich, rush, ui
+from core import access, promo, results, rich, rush, ui
 from core import text as T
 from core.state import S, bot, db, is_owner, premium
 
@@ -27,6 +27,11 @@ async def ask_owner_group(client, chat):
 async def group_search(client, message):
     text = (message.text or "").strip()
     if not text or text[0] in "/!#." or (message.from_user and message.from_user.is_bot):
+        return
+    await promo.seen(message.chat)
+    if S["lmode"]:                                         # 🔗 links mode: result nahi, sirf hamare link
+        if not LINK.search(text) and not S["maint"]:
+            await promo.reply(client, message)
         return
     if not S.group_ok(message.chat.id):
         return await ask_owner_group(client, message.chat)
@@ -87,6 +92,8 @@ async def inline(client, iq):
     """Kisi bhi chat me: @bot naam (BotFather me inline on hona chahiye)"""
     text = (iq.query or "").strip()
     rows = []
+    if S["lmode"]:
+        return await iq.answer([], cache_time=60, is_personal=True, switch_pm_text="🎁 ASB — free kamai ke link", switch_pm_parameter="home")
     if S["inline"] and not S["maint"] and len(text) >= 2:
         _q, s = await results.find(text, iq.from_user.id)
         for d in (s["files"][:20] if s else []):
@@ -101,6 +108,8 @@ async def inline(client, iq):
 async def added(client, message):
     if not any(m.id == bot.id for m in message.new_chat_members or []):
         return
+    promo.SEEN.pop(message.chat.id, None)
+    await promo.seen(message.chat)
     by = message.from_user
     if by and is_owner(by.id):
         if not S.group_ok(message.chat.id):

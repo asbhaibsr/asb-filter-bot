@@ -13,14 +13,14 @@ from pyrogram import Client, filters
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 
 import config
-from core import access, indexer, jobs, logs, results, rich, stream, ui, wait
+from core import access, indexer, jobs, logs, promo, results, rich, stream, ui, wait
 from core import text as T
 from core.shortlink import clean_site, shorten
 from core.state import CAPTION, S, bot, db, deep
 
 log = logging.getLogger("admin")
 owner = filters.user(config.OWNER_ID)
-cast = {"on": False, "stop": False}
+cast = promo.cast          # ek hi "message ja raha hai" (hath se ya apne aap)
 B = ui.b
 HOME = [B("⬅️ Admin panel", "adm")]
 
@@ -47,6 +47,7 @@ async def page_home():
                        [B("📂 Channel / Files", "a|files"), B("🎨 Result ka look", "a|look")],
                        [B("👑 Premium", "a|prem"), B("🎟 Gift code", "a|codes")],
                        [B("🔗 Shortlink", "a|short"), B("📢 Channel join", "a|join")],
+                       [B(("🟢 " if S["lmode"] else "🔴 ") + "🔗 Links mode + Auto message", "a|promo")],
                        [B("⚙️ Saare feature On / Off", "a|set")],
                        [B("📣 Sabko message", "a|cast"), B("📝 Requests", "a|reqs")],
                        [B("📄 Caption", "a|cap"), B("⏳ Delete time", "a|del")],
@@ -155,6 +156,32 @@ async def page_set():
         [onoff("maint", "Bot band (kaam chal raha hai)", "set")], HOME)
 
 
+async def page_promo():
+    rows = promo.buttons()
+    names = "\n".join("• " + " · ".join(b.text for b in r) for r in rows)
+    hrs = int(S["acast"] or 0)
+    to = {"g": "👥 sirf groups", "u": "👤 sirf users", "a": "🌐 groups + users"}.get(S["acast_to"], "👥 sirf groups")
+
+    def every(h):
+        return B(("✅ " if hrs == h else "") + ("Band" if not h else f"{h} ghante"), f"v|acast|{h}")
+
+    def who(k, t):
+        return B(("✅ " if (S["acast_to"] or "g") == k else "") + t, f"v|acto|{k}")
+    return ("🔗 <b>Links mode</b>\n\n"
+            "🟢 On = koi bhi movie ka naam ya kuch bhi likhe — <b>result nahi</b>, sirf aapke channel aur kamai ke button (group, bot, inline — sab jagah).\n"
+            "Group me ek user ko 2 minute me ek hi baar, aur jawab " + str(S["delmin"]) + " min baad khud hat jata hai.\n\n"
+            f"<b>Button:</b>\n{names}\n\n"
+            f"⏰ <b>Auto message:</b> {'band' if not hrs else f'har {hrs} ghante'} · {to}\n"
+            "(group me naya aate hi pichhla auto message hat jata hai)"), ui.kb(
+        [onoff("lmode", "Links mode", "promo")],
+        [B("✏️ Button badlo", "a|lbtn"), B("✏️ Upar ka text", "a|ltext")],
+        [B("👀 Kaisa dikhta hai", "a|lprev")],
+        [every(0), every(6), every(12), every(24)],
+        [who("g", "👥 Groups"), who("a", "🌐 Groups + users")],
+        [B("📣 Abhi bhejo → 👥 Groups", "bc|lk|g"), B("👤 Users", "bc|lk|u")],
+        [B("🌐 Abhi bhejo → Groups + users", "bc|lk|a")], HOME)
+
+
 async def page_del():
     def mark(m):
         t = f"{m} min" if m < 60 else ("1 ghanta" if m == 60 else f"{m // 60} ghante")
@@ -174,7 +201,7 @@ async def page_ban():
 
 
 PAGES = {"stats": page_stats, "prem": page_prem, "plist": page_plist, "codes": page_codes, "short": page_short, "join": page_join, "files": page_files,
-         "reqs": page_reqs, "look": page_look, "logs": page_logs, "set": page_set, "del": page_del, "cap": page_cap, "ban": page_ban}
+         "reqs": page_reqs, "look": page_look, "logs": page_logs, "set": page_set, "del": page_del, "cap": page_cap, "ban": page_ban, "promo": page_promo}
 ASK = {
     "give": ("adm_give", "➕ <b>Premium do</b>\n\nUser ki ID aur din likho:\n<code>123456789 30</code>\n\n(ID user ke “Mera account” me dikhti hai)", "prem"),
     "take": ("adm_take", "➖ Kiska premium hatana hai? User ki ID likho.", "prem"),
@@ -187,7 +214,9 @@ ASK = {
     "capset": ("adm_cap", "✏️ Naya caption bhejo. Ye shabd apne aap badal jayenge:\n<code>{name}</code> file ka naam\n<code>{size}</code> size\n<code>{more}</code> quality aur bhasha\n\nBold / link jaisa Telegram me likhoge waisa hi aayega.", "cap"),
     "doban": ("adm_ban", "🚫 Kisko ban karna hai? User ki ID likho.", "ban"),
     "unban": ("adm_unban", "✅ Kiska ban hatana hai? User ki ID likho.", "ban"),
-    "cast": ("adm_cast", "📣 <b>Sabko message</b>\n\nJo bhejna hai wo yahan bhejo (text, photo, video, kuch bhi). Bhejne se pehle main ek baar poochunga.", None),
+    "cast": ("adm_cast", "📣 <b>Sabko message</b>\n\nJo bhejna hai wo yahan bhejo (text, photo, video, kuch bhi). Phir poochunga: users ko, groups ko ya dono ko.", None),
+    "lbtn": ("adm_lbtn", "✏️ <b>Links mode ke button</b>\n\nHar line me: <code>Naam | link</code> (max 12)\n<code>📢 ASB Channel | https://t.me/asbhai_bsr\n💸 Link se kamao | https://up.asbrewards.online/</code>\n\nPehle jaise karne ke liye <code>pehle jaisa</code> likho.", "promo"),
+    "ltext": ("adm_ltext", "✏️ Button ke upar ka text bhejo. <code>{name}</code> = user ka naam.\nPehle jaisa karne ke liye <code>pehle jaisa</code> likho.", "promo"),
 }
 
 
@@ -219,6 +248,13 @@ async def admin_btn(client, q):
             except Exception:
                 pass
         return await put(q, *await PAGES[p[2]]())
+    if p[0] == "v" and p[1] == "acast" and p[2].isdigit():
+        await S.put("acast", int(p[2]))
+        await db.set_meta("acast_last", int(time.time()))      # agla auto message ab se itne ghante baad
+        return await put(q, *await page_promo())
+    if p[0] == "v" and p[1] == "acto" and p[2] in ("g", "u", "a"):
+        await S.put("acast_to", p[2])
+        return await put(q, *await page_promo())
     if p[0] == "v" and p[1] == "delmin":
         await S.put("delmin", int(p[2]))
         return await put(q, *await page_del())
@@ -280,6 +316,9 @@ async def admin_btn(client, q):
         key, text, back = ASK[what]
         wait.ask(uid, key)
         return await put(q, text, ui.kb([B("⬅️ Wapas", f"a|{back}" if back else "adm")]))
+    if what == "lprev":
+        await q.answer()
+        return await rich.send(client, uid, *promo.card(q.from_user.first_name))
     if what == "check":
         await q.answer("Dekh raha hoon…")
         text, _ok = await jobs.setup_check(client)
@@ -391,7 +430,26 @@ async def answer(client, message, what, text=None):
         await message.reply("❌ " + msg + "\nDobara likho:", reply_markup=ui.kb([B("⬅️ Wapas", back)]))
 
     if what == "cast":
-        return await message.reply("📣 Upar wala message sabko bhej dun?", quote=True, reply_markup=ui.kb([B("✅ Haan, bhejo", f"bc|go|{message.id}"), B("❌ Nahi", "adm")]))
+        return await message.reply("📣 Upar wala message <b>kisko</b> bhejun?", quote=True, reply_markup=cast_kb(message.id))
+    if what in ("lbtn", "ltext"):
+        if text.lower() in ("pehle jaisa", "default", "reset"):
+            await S.put("lbtns" if what == "lbtn" else "ltext", [] if what == "lbtn" else "")
+        elif what == "ltext":
+            if len(text) > 900:
+                return await bad("Text 900 akshar se chhota rakho.", "a|promo")
+            await S.put("ltext", message.text.html if message.text else text)
+        else:
+            rows = []
+            for line in text.splitlines():
+                if "|" in line:
+                    name, url = (x.strip() for x in line.split("|", 1))
+                    if name and url.startswith(("https://", "http://", "tg://")):
+                        rows.append([name[:40], url])
+            if not rows or len(rows) > 12:
+                return await bad("Har line me <code>Naam | https://link</code> likho (1 se 12 line).", "a|promo")
+            await S.put("lbtns", rows)
+        t, k = await page_promo()
+        return await message.reply("✅ Badal gaya.\n\n" + t, reply_markup=k, disable_web_page_preview=True)
     if what == "give":
         if len(nums) != 2 or not 1 <= int(nums[1]) <= 3650:
             return await bad("Aise likho: <code>123456789 30</code>", "a|prem")
@@ -481,46 +539,41 @@ async def answer(client, message, what, text=None):
 
 
 # ───────── sabko message ─────────
+def cast_kb(msg_id):
+    return ui.kb([B("👤 Users ko", f"bc|go|{msg_id}|u"), B("👥 Groups ko", f"bc|go|{msg_id}|g")],
+                 [rich.green(B("🌐 Dono ko (users + groups)", f"bc|go|{msg_id}|a"))], [B("❌ Nahi", "adm")])
+
+
 async def broadcast_btn(client, q, p):
     if p[1] == "stop":
         cast["stop"] = True
         return await q.answer("Rok raha hoon…")
     if cast["on"]:
         return await q.answer("Ek message abhi ja raha hai.", show_alert=True)
+    if p[1] == "lk":                                       # links mode wala card abhi bhejo
+        target = p[2] if len(p) > 2 and p[2] in ("u", "g", "a") else "g"
+        cast.update(on=True, stop=False)
+        await q.answer("🚀 Shuru")
+        status = await rich.send(client, q.from_user.id, "📣 Links wala message ja raha hai…")
+        asyncio.ensure_future(broadcast(client, status, 0, 0, target, links=True))
+        return
+    target = p[3] if len(p) > 3 and p[3] in ("u", "g", "a") else "u"
     cast.update(on=True, stop=False)
     await q.answer("🚀 Shuru")
-    asyncio.ensure_future(broadcast(client, q.message, q.from_user.id, int(p[2])))
+    asyncio.ensure_future(broadcast(client, q.message, q.from_user.id, int(p[2]), target))
 
 
-async def broadcast(client, status, chat_id, msg_id):
-    done = fail = blocked = 0
+async def broadcast(client, status, chat_id, msg_id, target="u", links=False):
     began = time.time()
     try:
-        ids = [u["_id"] async for u in db.users.find({"blk": {"$ne": True}, "ban": {"$ne": True}}, {"_id": 1})]
-        for i, uid in enumerate(ids, 1):
-            if cast["stop"]:
-                break
-            for _try in range(3):
-                try:
-                    await client.copy_message(uid, chat_id, msg_id)
-                    done += 1
-                    break
-                except FloodWait as e:
-                    await asyncio.sleep(e.value + 1)
-                except (UserIsBlocked, InputUserDeactivated, PeerIdInvalid):
-                    blocked += 1
-                    await db.set_user(uid, blk=True)
-                    break
-                except Exception:
-                    fail += 1
-                    break
-            if i % 50 == 0:
-                try:
-                    await status.edit_text(f"📣 Ja raha hai… {i} / {len(ids)}", reply_markup=ui.kb([B("🛑 Roko", "bc|stop")]))
-                except Exception:
-                    pass
-            await asyncio.sleep(0.05)
-        await status.edit_text(f"{'🛑 Rok diya' if cast['stop'] else '✅ Sabko bhej diya'}\n\n📬 Pahuncha: <b>{done}</b>\n🚫 Bot band kiya hua: {blocked}\n⚠️ Nahi gaya: {fail}\n⏱ {T.span(time.time() - began)}", reply_markup=ui.kb(HOME))
+        if links:
+            async def one(cid):
+                return await rich.send(client, cid, *promo.card("Dosto"))
+        else:
+            async def one(cid):
+                return await client.copy_message(cid, chat_id, msg_id)
+        got = await promo.send_all(client, target, one, status=status)
+        await status.edit_text(promo.report(got, began, cast["stop"]), reply_markup=ui.kb(HOME))
     except Exception as e:
         log.warning("broadcast: %s", e)
     finally:
