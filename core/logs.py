@@ -23,6 +23,49 @@ class Keep(logging.Handler):
         if config.BOT_TOKEN:
             text = text.replace(config.BOT_TOKEN, "***")
         LINES.append(time.strftime("%d %b %H:%M", time.gmtime(time.time() + 19800)) + " " + _HIDE.sub("***", text)[-900:])
+        owner_note(rec, _HIDE.sub("***", text))
+
+
+# v-links (Asad): "chhoti si galti bhi bot khud bata de" — galti maalik ko Telegram par (1 min me ek saath, wahi galti 30 min me ek baar)
+OUT = []
+SEEN = {}
+_NOISE = re.compile(r"FloodWait|Sleeping for|Retrying|Connection lost|Reconnecting|Waiting for|message is not modified|MESSAGE_NOT_MODIFIED|QUERY_ID_INVALID", re.I)
+
+
+def owner_note(rec, text):
+    try:
+        if rec.levelno < logging.WARNING or _NOISE.search(text):
+            return
+        sig = re.sub(r"\d+", "#", text)[:90]
+        now = time.time()
+        s = SEEN.get(sig)
+        if s and now - s[0] < 1800:
+            s[1] += 1
+            return
+        if len(SEEN) > 3000:
+            SEEN.clear()
+        SEEN[sig] = [now, 0]
+        if len(OUT) < 60:
+            OUT.append(("🔴" if rec.levelno >= logging.ERROR else "🟡", text[-400:], sig))
+    except Exception:
+        pass
+
+
+async def flush_owner(client):
+    """jobs har minute chalata hai."""
+    if not OUT or not config.OWNER_ID:
+        return
+    rows = OUT[:14]
+    del OUT[:14]
+    lines = []
+    for ic, t, sig in rows:
+        n = (SEEN.get(sig) or [0, 0])[1]
+        t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        lines.append(f"{ic} <code>{t}</code>" + (f" (+{n})" if n else ""))
+    try:
+        await client.send_message(config.OWNER_ID, "🐞 <b>Movie bot — galti pakdi gayi</b>\n\n" + "\n\n".join(lines)[:3800])
+    except Exception:
+        pass
 
 
 def start():

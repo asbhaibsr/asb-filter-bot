@@ -13,7 +13,7 @@ import aiohttp
 from pyrogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 import config
-from core import access, indexer, promo, stream, ui
+from core import access, indexer, logs, promo, stream, ui
 from core.shortlink import shorten
 from core.state import S, bot, db
 from core.text import esc, span
@@ -248,7 +248,7 @@ async def bandwidth(client):
 def start_all(client):
     todo = [every(15, deleter, client, first=10), every(1800, reminders, client, first=60), every(6 * 3600, weekly_backup, client, first=900),
             every(600, keep_awake, first=30), every(6 * 3600, indexer.quiet, client, first=6 * 3600), every(90, heal, client, first=90),
-            every(60, bandwidth, client, first=60), every(86400, db.clean_top, first=3600), every(300, promo.auto, client, first=900), once(on_start, client)]
+            every(60, bandwidth, client, first=60), every(86400, db.clean_top, first=3600), every(300, promo.auto, client, first=900), every(60, logs.flush_owner, client, first=60), once(on_start, client)]
     return [asyncio.ensure_future(t) for t in todo]
 
 
