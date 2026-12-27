@@ -39,9 +39,15 @@ class Settings:
         await db.set_meta("settings", saved)
 
     def group_ids(self):
-        gid = str(config.GROUP_ID)
-        # chhota (basic) group ho to asli ID bina "-100" ke hoti hai, isliye dono maan lo
-        return list(dict.fromkeys([config.GROUP_ID, int("-" + gid[4:]) if gid.startswith("-100") else config.GROUP_ID, *self.v["groups"]]))
+        own = []
+        for g in config.OWN_GROUPS:
+            gid = str(g)
+            # chhota (basic) group ho to asli ID bina "-100" ke hoti hai, isliye dono maan lo
+            own += [g, int("-" + gid[4:]) if gid.startswith("-100") else g]
+        return list(dict.fromkeys([*own, *self.v["groups"]]))
+
+    def own_group(self, chat_id):
+        return chat_id in config.OWN_GROUPS or any(str(g) == "-100" + str(chat_id).lstrip("-") for g in config.OWN_GROUPS)
 
     def group_ok(self, chat_id):
         return chat_id in self.group_ids()

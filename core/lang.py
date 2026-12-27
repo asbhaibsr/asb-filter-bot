@@ -28,6 +28,8 @@ TEXT = {
     "why_nsfw": {"hi": "Gandi (adult) photo / GIF", "en": "Adult / NSFW media"},
     "btn_not_nsfw": {"hi": "↩️ Galat pakda (admin)", "en": "↩️ Wrongly caught (admin)"},
     "why_link": {"hi": "Link bhejna mana hai", "en": "Links are not allowed"},
+    "why_channel": {"hi": "Channel ke naam se message mana hai", "en": "Messages sent as a channel are not allowed"},
+    "night_on": {"hi": "🌙 <b>Night mode</b>\nGroup {to}:00 baje tak band hai. Subah milte hain! 😴", "en": "🌙 <b>Night mode</b>\nThe group is closed until {to}:00. See you in the morning! 😴"},
     "why_phish": {"hi": "Shaky / fraud link", "en": "Suspicious / phishing link"},
     "why_giveaway": {"hi": "Nakli giveaway / fraud message", "en": "Fake giveaway / scam message"},
     "why_flood": {"hi": "Bahut tez message (flood)", "en": "Flooding"},

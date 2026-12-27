@@ -22,7 +22,10 @@ Bot ko har group me **admin** banao: delete messages, ban users, pin, invite rig
 
 ## Ijazat (authorized groups)
 
-Bot sirf un groups me kaam karta hai jinhe maalik ne ijazat di hai (MongoDB me `asf_meta → settings.groups`).
+Aapke apne group **-1004474565575** (main) aur **-1005975987317** hamesha chalu hain, bina kisi button ke (`config.py → OWN_GROUPS`).
+Aur apne group jodne hon to Koyeb me `EXTRA_GROUPS=-100…,-100…`.
+
+Baaki groups me bot sirf tab kaam karta hai jab maalik ne ijazat di ho (MongoDB me `asf_meta → settings.groups`).
 Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu karo / ❌ Nahi**. `/admin → 👥 Groups` me bhi.
 
 ## Kya kya hai
@@ -34,6 +37,7 @@ Kisi naye group me jode jaane par maalik ko button aata hai: **✅ Haan, chalu k
 | 🖼 Sticker / GIF / photo | Reply karke `/blockmedia` (wahi file + milti julti — fingerprint), `/blockpack` (poora pack). Maalik saare groups ke liye `/gblock`. |
 | ⚠️ Warning | 1 = warning, 2 = aakhri warning, 3 = mute (time `/settings` se). Baar baar = lamba mute + admin ke liye Ban button. Band media par seedha mute / ban (setting). |
 | 🛡 Suraksha | Flood, ek hi message baar baar, sticker spam, fraud / phishing link, nakli giveaway, har link band (`/antilink`), raid (1 min me 10 log → lockdown), bot rok, nakli admin ka naam, naye member ki rok, captcha |
+| ➕ Top bots jaise | 🌙 Night mode (`/nightmode 23 7`, India time) · 🌍 Global ban (`/gban`, sirf maalik, saare groups) · 📢 Channel ke naam se message rok · 🚫 `/disable` command (aam member ke liye) · 🧹 Command message saaf · 🐢 `/slowmode` · 🏆 `/top` `/topall` · 🧾 `/setlog` log channel · 🈲 Chinese / Russian / Arabic / button wale message lock · 🤝 `/approve` |
 | ⚙️ Panel | Group me `/settings` — sab kuch button se, Hinglish / English |
 | 📊 Hisaab | Group me `/stats`, `/reports`, `/warnings`. Maalik ka `/admin` dashboard: saare groups, members, delete, gaali, media, warnings, mute / ban, aakhri actions, har group ki ginti |
 | 💾 Backup | Naya bot pehli baar chalte hi poora purana data file me log channel + maalik ko. Har hafte backup. Group ka `/backup` `/restore` |

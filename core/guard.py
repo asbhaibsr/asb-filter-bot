@@ -188,7 +188,9 @@ LOCKS = {
     "all": "Sab message", "media": "Photo / video / file", "sticker": "Sticker", "gif": "GIF", "photo": "Photo", "video": "Video", "voice": "Voice / audio",
     "document": "File", "link": "Link", "forward": "Forward", "poll": "Poll", "contact": "Contact", "location": "Location", "game": "Game", "inline": "Inline bot",
     "text": "Text", "emoji": "Sirf emoji", "mention": "@mention",
+    "chinese": "Chinese likhai", "russian": "Russian (Cyrillic) likhai", "arabic": "Arabic / Urdu likhai", "button": "Button wale message",
 }
+SCRIPTS = {"chinese": r"[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]", "russian": r"[\u0400-\u04ff]", "arabic": r"[\u0600-\u06ff\u0750-\u077f]"}
 
 
 def locked(m, locks):
@@ -204,7 +206,14 @@ def locked(m, locks):
         "poll": bool(m.poll), "contact": bool(m.contact), "location": bool(m.location or m.venue), "game": bool(m.game), "inline": bool(m.via_bot),
         "text": bool(m.text), "mention": bool(MENTION.search(message_text(m))),
         "emoji": bool(m.text) and not re.search(r"[\w\u0900-\u097f]", m.text or ""),
+        "button": bool(getattr(m, "reply_markup", None)),
     }
+    txt = message_text(m)
+    for k, rx in SCRIPTS.items():
+        if k in locks and txt:
+            hits = len(re.findall(rx, txt))
+            letters = len(re.findall(r"[^\W\d_]", txt))
+            has[k] = hits >= 3 and hits * 3 >= letters                         # thoda sa nahi, zyada hissa us likhai me
     for k in locks:
         if has.get(k):
             return k

@@ -30,6 +30,9 @@ DEFAULT = {
     # 👋 welcome
     "welcome": True, "welcome_text": None, "welcome_img": False, "goodbye_text": None, "goodbye": False, "clean_service": False,
     "rules": None, "locks": [], "lockdown": False, "trusted": [], "ann": [],
+    # ➕ Rose / GroupHelp / Combot jaise
+    "antichannel": False, "cleancmd": False, "disabled": [], "log_chat": 0,
+    "night": False, "night_from": 23, "night_to": 7,
 }
 _ADMIN = {}
 _ROWS = {}
@@ -166,6 +169,25 @@ async def log(chat_id, act, user=None, why="", by=None, title=""):
     try:
         await _c("logs").update_one({"_id": int(chat_id)}, {"$push": {"r": {"$each": [row], "$slice": -200}}}, upsert=True)
         await db.meta.update_one({"_id": "gm_recent"}, {"$push": {"r": {"$each": [row], "$slice": -60}}}, upsert=True)
+    except Exception:
+        pass
+    try:
+        cfg = await get_chat(chat_id)
+        if cfg.get("log_chat"):
+            background(_to_log_chat(int(cfg["log_chat"]), row))
+    except Exception:
+        pass
+
+
+async def _to_log_chat(log_chat, r):
+    """Group ka apna log channel (/setlog): har action ki ek line"""
+    from html import escape
+    from core.state import bot
+    try:
+        who = f'<a href="tg://user?id={r["u"]}">{escape(r["n"] or str(r["u"]))}</a>' if r["u"] else "—"
+        by = f' · 👮 <a href="tg://user?id={r["b"]}">admin</a>' if r["b"] else ""
+        await bot.client.send_message(log_chat, f"🧾 <b>{escape(r['t'] or str(r['c']))}</b>\n{escape(r['a'])} · {who} <code>{r['u']}</code>{by}"
+                                      + (f"\n📌 {escape(r['w'])}" if r["w"] else ""), disable_web_page_preview=True)
     except Exception:
         pass
 
@@ -377,3 +399,64 @@ async def nsfw_load():
     except Exception:
         pass
     return len(nsfw.BAD_FP), len(nsfw.OK)
+
+
+# ══════════════ 🏆 sabse active member (/top) — har message par DB nahi, 1 minute me ek baar ══════════════
+_ACT = {}
+
+
+def week_key(ts=None):
+    return time.strftime("%G-W%V", time.gmtime(ts or time.time()))
+
+
+def activity(chat_id, user):
+    k = (int(chat_id), int(user.id))
+    row = _ACT.setdefault(k, [0, ""])
+    row[0] += 1
+    row[1] = (user.first_name or "")[:40]
+
+
+async def activity_flush():
+    if not _ACT:
+        return 0
+    rows, wk = list(_ACT.items()), week_key()
+    _ACT.clear()
+    for (chat, uid), (n, name) in rows:
+        base = {"chat": chat, "uid": uid, "name": name, "at": int(time.time())}
+        try:
+            await _c("activity").update_one({"_id": f"{chat}:{uid}"}, {"$inc": {"n": n}, "$set": {**base, "wk": "all"}}, upsert=True)
+            await _c("activity").update_one({"_id": f"{chat}:{uid}:{wk}"}, {"$inc": {"n": n}, "$set": {**base, "wk": wk}}, upsert=True)
+        except Exception:
+            pass
+    return len(rows)
+
+
+async def top_members(chat_id, week=True, limit=10):
+    await activity_flush()
+    return await _c("activity").find({"chat": int(chat_id), "wk": week_key() if week else "all"}).sort("n", -1).limit(limit).to_list(limit)
+
+
+# ══════════════ 🌍 global ban: maalik ka ban aapke saare groups me ══════════════
+_GB = {"at": 0, "d": {}}
+
+
+async def gbans(fresh=False):
+    if fresh or time.time() - _GB["at"] > 60:
+        rows = await _c("gbans").find({"on": True}).to_list(10000)
+        _GB.update(at=time.time(), d={int(r["_id"]): r for r in rows})
+    return _GB["d"]
+
+
+async def gban(uid, reason="", name=""):
+    await _c("gbans").update_one({"_id": int(uid)}, {"$set": {"on": True, "r": (reason or "")[:100], "n": (name or "")[:40], "at": int(time.time())}}, upsert=True)
+    return await gbans(True)
+
+
+async def ungban(uid):
+    """Ban hatao (record rehta hai, bas 'on' band)"""
+    await _c("gbans").update_one({"_id": int(uid)}, {"$set": {"on": False, "off_at": int(time.time())}})
+    return await gbans(True)
+
+
+async def is_gbanned(uid):
+    return int(uid) in await gbans()

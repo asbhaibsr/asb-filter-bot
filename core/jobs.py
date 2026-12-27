@@ -16,7 +16,8 @@ from pyrogram.types import BotCommand, BotCommandScopeAllChatAdministrators, Bot
 import config
 from core import gm, logs, nsfw, ui
 from core.state import S, bot, db
-from core.util import esc, tell_owner
+from core.lang import t
+from core.util import esc, later_delete, tell_owner
 
 log = logging.getLogger("jobs")
 
@@ -157,6 +158,47 @@ async def lift_lockdowns(client):
             await lockdown_off(client, d["_id"], d)
 
 
+IST = __import__("datetime").timezone(__import__("datetime").timedelta(hours=5, minutes=30))
+
+
+def night_left(frm, to, now=None):
+    """India ke time me abhi raat (night mode) hai? Wapas: kitne minute baad khulega (0 = din hai)"""
+    import datetime
+    now = now or datetime.datetime.now(IST)
+    mins = now.hour * 60 + now.minute
+    start, end = int(frm) * 60, int(to) * 60
+    inside = (start <= mins < end) if start < end else (mins >= start or mins < end)
+    if not inside:
+        return 0
+    return (end - mins) % 1440 or 1440
+
+
+async def night_mode(client, now=None):
+    """🌙 Night mode wale group: raat shuru hote hi band (lockdown, khulne ka time ke saath), subah lift_lockdowns kholta hai"""
+    from plugins.group_cmds import lockdown_on
+    async for d in db.col("asf_gm_chats").find({"night": True}):
+        gid = d["_id"]
+        if not S.group_ok(gid):
+            continue
+        import datetime
+        cur = now or datetime.datetime.now(IST)
+        frm = int(d.get("night_from", 23))
+        left = night_left(frm, d.get("night_to", 7), cur)
+        if not left or d.get("lockdown"):
+            continue
+        # ye raat kis din shuru hui: aadhi raat ke baad wala hissa pichhle din ki raat hai
+        night_id = (cur if cur.hour >= frm else cur - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        if d.get("night_day") == night_id:                          # is raat pehle band ho chuka (admin ne khola ho to dobara nahi)
+            continue
+        await lockdown_on(client, gid, minutes=left)
+        await gm.set_chat(gid, night_day=night_id)
+        try:
+            k = await client.send_message(gid, t("night_on", d.get("lang", "hi"), to=f"{int(d.get('night_to', 7)):02d}"))
+            await later_delete(gid, [k.id], left)
+        except Exception:
+            pass
+
+
 async def setup_check(client):
     """Har cheez theek hai ya nahi, seedhi list. Wapas: (text, sab theek?)"""
     rows, bad = [], False
@@ -201,14 +243,14 @@ async def setup_check(client):
 
 
 USER_CMDS = [("start", "Bot shuru karo"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
-GROUP_CMDS = [("rules", "Group ke rules"), ("report", "Admin ko batao (reply karke)"), ("warns", "Meri warnings"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
+GROUP_CMDS = [("rules", "Group ke rules"), ("report", "Admin ko batao (reply karke)"), ("warns", "Meri warnings"), ("top", "Sabse active member"), ("asb", "ASB Rewards, Games, Links"), ("help", "Madad")]
 ADMIN_CMDS = [("settings", "Group settings (button se)"), ("warn", "Warning do"), ("warnings", "Warning list"), ("mute", "Mute karo"), ("unmute", "Mute hatao"),
               ("ban", "Ban karo"), ("unban", "Ban hatao"), ("kick", "Nikalo"), ("clean", "Aakhri message saaf"), ("purge", "Reply se ab tak saaf"),
               ("lock", "Kuch band karo"), ("unlock", "Kholo"), ("lockdown", "Emergency lockdown"), ("unlockdown", "Lockdown khatam"), ("filter", "Auto jawab"),
-              ("addword", "Gaali list me jodo"), ("blockmedia", "Reply: sticker / GIF band"), ("scan", "Reply: photo kitni gandi"), ("reports", "Aakhri actions"), ("stats", "Group ki ginti"),
+              ("addword", "Gaali list me jodo"), ("blockmedia", "Reply: sticker / GIF band"), ("scan", "Reply: photo kitni gandi"), ("nightmode", "Raat me group band"), ("approve", "Bharose wala member"), ("reports", "Aakhri actions"), ("stats", "Group ki ginti"),
               ("rules", "Rules"), ("setrules", "Rules likho"), ("setwelcome", "Welcome likho"), ("lang", "hi / en"), ("backup", "Settings backup"), ("help", "Saari commands")]
 OWNER_CMDS = [("admin", "Admin dashboard"), ("stats", "Poori ginti"), ("groups", "Groups aur ijazat"), ("broadcast", "Sabko message (khud)"), ("gcast", "Reply: sirf groups"),
-              ("ucast", "Reply: sirf users"), ("check", "Setup check"), ("backup", "Poora backup"), ("logs", "Aakhri galtiyan"), ("restart", "Bot dobara chalu")]
+              ("ucast", "Reply: sirf users"), ("check", "Setup check"), ("backup", "Poora backup"), ("logs", "Aakhri galtiyan"), ("gban", "Reply: saare groups se ban"), ("gbans", "Global ban list"), ("restart", "Bot dobara chalu")]
 
 
 async def set_commands(client):
@@ -237,7 +279,8 @@ async def on_start(client):
 def start_all(client):
     todo = [every(15, deleter, client, first=10), every(6 * 3600, weekly_backup, client, first=1800), every(600, keep_awake, first=30),
             every(30, captcha_timeout, client, first=20), every(60, announcements, client, first=120), every(60, lift_lockdowns, client, first=60),
-            every(60, logs.flush_owner, client, first=60), once(on_start, client)]
+            every(60, logs.flush_owner, client, first=60), every(60, night_mode, client, first=90), every(60, gm.activity_flush, first=60),
+            once(on_start, client)]
     return [asyncio.ensure_future(t) for t in todo]
 
 

@@ -183,6 +183,9 @@ class World:
     async def ban_chat_member(self, chat, uid, until_date=None):
         self.banned.append((chat, uid))
 
+    async def set_slow_mode(self, chat, seconds):
+        self.slow = (chat, seconds)
+
     async def unban_chat_member(self, chat, uid):
         self.unbanned.append((chat, uid))
 
@@ -244,6 +247,8 @@ class World:
 async def make():
     """Taaza bot + taaza database."""
     from core import gm, guard, logs, media, nsfw, promo, util, wait
+    gm._ACT.clear()
+    gm._GB.update(at=0, d={})
     from plugins import guard as pg
     w, mongo = World(), Mongo()
     w.people = {}
@@ -252,6 +257,7 @@ async def make():
     state.db.__dict__.update(st.__dict__)
     await state.db.connect()
     state.S.v = dict(state.DEFAULTS)
+    pg._LINKED.clear()
     for d in (promo.SEEN, promo.LASTU, promo.LASTC, gm._ADMIN, gm._ROWS, gm._CHAT, gm._MEDIA, util.TOLD, wait._W, pg.NOTED, pg.ADMINS, guard.JOINED,
               nsfw.SCORES, nsfw.BAD_FP, nsfw.OK, media.FP, media.AI):
         d.clear()

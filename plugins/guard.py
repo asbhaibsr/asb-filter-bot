@@ -48,6 +48,24 @@ async def allowed(client, message):
     return False
 
 
+_LINKED = {}
+
+
+async def linked_chat(client, chat_id):
+    """Group se juda channel (uske post / admin 'channel ke naam se' chalte hain)"""
+    hit = _LINKED.get(chat_id)
+    if hit and time.time() - hit[1] < 3600:
+        return hit[0]
+    lid = 0
+    try:
+        g = await client.get_chat(chat_id)
+        lid = getattr(getattr(g, "linked_chat", None), "id", 0) or 0
+    except Exception:
+        pass
+    _LINKED[chat_id] = (lid, time.time())
+    return lid
+
+
 async def skip_user(client, m, cfg):
     """Admin / maalik / bharose wale / group ka apna naam (anonymous admin) → jaanch nahi"""
     if m.sender_chat:
@@ -197,16 +215,44 @@ async def check(client, m):
     if S["maint"]:
         return
     cfg = await gm.get_chat(m.chat.id)
+    chat, uid, lang = m.chat.id, (m.from_user.id if m.from_user else 0), cfg.get("lang", "hi")
+    stop = m.stop_propagation
+    if m.from_user and not m.from_user.is_bot and not (m.text or "").startswith("/"):
+        gm.activity(chat, m.from_user)                         # /top ke liye ginti
+    # 🌍 maalik ka global ban
+    if uid and not is_owner(uid) and await gm.is_gbanned(uid) and not await gm.is_group_admin(client, chat, uid):
+        await delete(client, m)
+        try:
+            await client.ban_chat_member(chat, uid)
+            await gm.count(chat, bans=1)
+            await gm.log(chat, "gban", m.from_user, "global ban list me", title=m.chat.title)
+        except Exception:
+            pass
+        return stop()
+    # 📢 kisi aur channel ke naam se message
+    if m.sender_chat and m.sender_chat.id != chat and not m.is_automatic_forward and cfg.get("antichannel") and m.sender_chat.id != await linked_chat(client, chat):
+        await delete(client, m)
+        try:
+            await client.ban_chat_member(chat, m.sender_chat.id)
+            await gm.log(chat, "ban", type("U", (), {"id": m.sender_chat.id, "first_name": m.sender_chat.title or "channel"})(), t("why_channel", lang), title=m.chat.title)
+        except Exception:
+            pass
+        await notice(client, m, "why_channel", lang)
+        return stop()
     if await skip_user(client, m, cfg):
         return
-    chat, uid, lang = m.chat.id, (m.from_user.id if m.from_user else 0), cfg.get("lang", "hi")
     text = guard.message_text(m)
-    stop = m.stop_propagation
     if m.text and m.text.startswith("/"):                  # command: baaki jaanch nahi, par "/gaali" se bachna nahi
         if cfg.get("abuse", True) and await is_abuse(m.text[1:].replace("@" + (bot.username or "-"), " "), cfg):
             await gm.count(chat, abuse=1)
             await punish(client, m, "why_abuse", cfg)
             return stop()
+        name = m.text[1:].split(None, 1)[0].split("@", 1)[0].lower() if len(m.text) > 1 else ""
+        if name and name in (cfg.get("disabled") or []):    # admin ne ye command aam member ke liye band ki
+            await delete(client, m)
+            return stop()
+        if cfg.get("cleancmd"):                             # command message 1 minute baad saaf
+            await later_delete(chat, [m.id], 1)
         return
     if cfg.get("lockdown"):
         await delete(client, m)
@@ -335,6 +381,14 @@ async def joined(client, m):
         await delete(client, m)
     for user in m.new_chat_members:
         await gm.count(chat.id, joins=1)
+        if not is_owner(user.id) and await gm.is_gbanned(user.id):
+            try:
+                await client.ban_chat_member(chat.id, user.id)
+                await gm.count(chat.id, bans=1)
+                await gm.log(chat.id, "gban", user, "global ban list me", title=chat.title)
+            except Exception:
+                pass
+            continue
         if user.is_bot:
             if cfg.get("antibot", True) and not by_admin:
                 try:

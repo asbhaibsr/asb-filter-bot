@@ -48,14 +48,16 @@ def home_kb(owner=False):
 HELP = ("❓ <b>Madad</b>\n\n"
         "<b>Shuru kaise karein</b>\n1. Bot ko group me jodo\n2. Admin banao: delete, ban, pin, invite rights\n3. Group me /settings — har cheez button se on / off\n\n"
         "<b>⚙️ Settings</b>\n/settings — poora panel\n/lang hi | en — bhasha\n\n"
-        "<b>👮 Member</b>\n/warn /dwarn /unwarn /warns /warnings /resetwarns\n/mute /tmute 30m /unmute\n/ban /tban 1d /sban /unban /kick\n/promote /demote /adminlist\n/trust /untrust — bharose wale member (jaanch nahi)\n\n"
+        "<b>👮 Member</b>\n/warn /dwarn /unwarn /warns /warnings /resetwarns\n/mute /tmute 30m /unmute\n/ban /tban 1d /sban /unban /kick\n/promote /demote /adminlist\n/approve /unapprove /approved — bharose wale member (jaanch nahi)\n\n"
         "<b>🧹 Saaf-safai</b>\n/del /purge /clean 50 /pin /unpin\n\n"
-        "<b>🔒 Lock</b>\n/lock sticker | gif | link | media | forward | all …\n/unlock … /locks\n/lockdown /unlockdown — emergency\n\n"
+        "<b>🔒 Lock</b>\n/lock sticker | gif | link | media | forward | button | chinese | russian | arabic | all …\n/unlock … /locks\n/lockdown /unlockdown — emergency\n/nightmode on | off | 23 7 — raat me group band\n/slowmode 30s | off\n\n"
         "<b>🧠 Gaali ki list</b>\n/addword shabd /delword shabd /words\n/allowword shabd (ise kabhi gaali mat maano)\n\n"
         "<b>🖼 Sticker / GIF / photo</b>\n🔞 Gandi photo / GIF / sticker bot khud pakadta hai (koi key nahi). Had: /settings\nReply karke: /scan (kitni gandi) · /blockmedia /blockpack /unblockmedia\n/blocked — list\n\n"
         "<b>📜 Baaki</b>\n/rules /setrules /clearrules\n/setwelcome /welcome on|off /setgoodbye /goodbye on|off /cleanservice on|off\n"
         "/filter /filters /stop — auto jawab\n/save /get /notes /clear — notes\n/announce 6h text /announcements /stopannounce 1\n"
-        "/report — admin ko batao (reply karke)\n/reports — aakhri actions\n/stats — group ki ginti\n/backup /restore — settings ka backup\n/id /info")
+        "/report — admin ko batao (reply karke)\n/reports — aakhri actions\n/stats — group ki ginti · /top /topall — sabse active member\n"
+        "/disable /enable /disabled — aam member ke liye command band\n/setlog -100… /unsetlog — har action ek channel me\n/backup /restore — settings ka backup\n/id /info\n\n"
+        "<b>👑 Sirf maalik</b>\n/gban /ungban /gbans — saare groups se ek saath ban")
 
 
 def asb_text():

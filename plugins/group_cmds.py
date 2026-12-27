@@ -17,7 +17,7 @@ from pyrogram.types import ChatPermissions, ChatPrivileges
 from core import gm, guard, media, nsfw, promo, ui
 from core.gm import is_group_admin, parse_time, split_quotes
 from core.lang import t
-from core.state import S, bot
+from core.state import S, bot, is_owner
 from core.util import esc, later_delete, span
 
 log = logging.getLogger("gcmd")
@@ -310,7 +310,7 @@ async def warnmode_cmd(client, message):
 
 
 # ══════════════ TRUST ══════════════
-@Client.on_message(filters.command(["trust", "untrust"]) & GROUP)
+@Client.on_message(filters.command(["trust", "untrust", "approve", "unapprove"]) & GROUP)
 async def trust_cmd(client, message):
     if not await need_admin(client, message):
         return
@@ -319,10 +319,20 @@ async def trust_cmd(client, message):
         return
     cfg = await gm.get_chat(message.chat.id)
     tr = set(cfg.get("trusted") or [])
-    on = message.command[0].lower() == "trust"
+    on = message.command[0].lower() in ("trust", "approve")
     (tr.add if on else tr.discard)(user.id)
     await gm.set_chat(message.chat.id, trusted=sorted(tr))
     await message.reply(f"{'🤝 ' + mention(user) + ' ab bharose wale hain — bot inke message nahi rokega.' if on else '✅ ' + mention(user) + ' ab aam member.'}")
+
+
+@Client.on_message(filters.command(["approved", "trusted"]) & GROUP)
+async def trusted_cmd(client, message):
+    if not await need_admin(client, message):
+        return
+    tr = (await gm.get_chat(message.chat.id)).get("trusted") or []
+    if not tr:
+        return await message.reply("Koi bharose wala member nahi. Reply karke /approve likho.")
+    await message.reply("🤝 <b>Bharose wale member</b> (bot inke message nahi rokta)\n\n" + "\n".join(f"• <a href=\"tg://user?id={u}\">{u}</a>" for u in tr[:50]))
 
 
 # ══════════════ PROMOTE / ADMINS ══════════════
@@ -594,6 +604,147 @@ async def scan_cmd(client, message):
     verdict = "🔞 <b>Gandi</b> — group me ye roki jayegi" if s >= thr and got[0] not in nsfw.OK else ("🟡 Shak hai, par had se kam — roki nahi jayegi" if s >= 0.4 else "✅ Saaf")
     await k.edit_text(f"🔎 <b>Bot ki jaanch</b>\n\nGandapan: <b>{int(s * 100)}%</b> · group ki had: {int(thr * 100)}%\n{verdict}\n\n"
                       "Had badalni ho to /settings → 🔢 Number wali settings → 🔞 Gandi photo had")
+
+
+# ══════════════ ➕ ROSE / GROUPHELP / COMBOT JAISE ══════════════
+@Client.on_message(filters.command(["disable", "enable", "disabled"]) & GROUP)
+async def disable_cmd(client, message):
+    """Aam member ke liye koi command band (admin ke liye chalti rehti hai)"""
+    if not await need_admin(client, message):
+        return
+    cfg = await gm.get_chat(message.chat.id)
+    cur = list(cfg.get("disabled") or [])
+    cmd = message.command[0].lower()
+    if cmd == "disabled" or len(message.command) < 2:
+        return await message.reply("🚫 <b>Aam member ke liye band commands</b>\n" + (", ".join("/" + c for c in cur) or "koi nahi") +
+                                   "\n\nBand: /disable report · Kholo: /enable report")
+    names = [x.lstrip("/").split("@")[0].lower() for x in message.command[1:] if x.strip("/")]
+    names = [n for n in names if n not in ("settings", "enable", "disable", "disabled")]
+    cur = sorted(set(cur) | set(names)) if cmd == "disable" else [c for c in cur if c not in names]
+    await gm.set_chat(message.chat.id, disabled=cur)
+    await message.reply(("🚫 Band (aam member ke liye): " if cmd == "disable" else "✅ Khul gaya: ") + ", ".join("/" + n for n in names))
+
+
+@Client.on_message(filters.command(["slowmode", "slow"]) & GROUP)
+async def slowmode_cmd(client, message):
+    if not await need_admin(client, message):
+        return
+    arg = message.command[1].lower() if len(message.command) > 1 else ""
+    secs = 0 if arg in ("off", "0", "band") else (int(arg) if arg.isdigit() else parse_time(arg) or -1) if arg else -1
+    allowed = [0, 10, 30, 60, 300, 900, 3600]
+    if secs < 0:
+        return await message.reply("Aise: /slowmode 10s | 30s | 1m | 5m | 15m | 1h | off")
+    secs = min(allowed, key=lambda a: abs(a - secs))
+    try:
+        await client.set_slow_mode(message.chat.id, secs or None)
+    except Exception as e:
+        return await message.reply(f"⚠️ Nahi hua ({type(e).__name__}). Bot ko 'group badlo' (change info) ka right do.")
+    await gm.log(message.chat.id, "setting", message.from_user, f"slow mode {secs}s", by=message.from_user, title=message.chat.title)
+    await message.reply(f"🐢 Slow mode: har member {span(secs)} me ek message." if secs else "🐇 Slow mode band.")
+
+
+@Client.on_message(filters.command(["nightmode", "night"]) & GROUP)
+async def night_cmd(client, message):
+    """🌙 Raat me group apne aap band, subah apne aap khule (India ka time)"""
+    if not await need_admin(client, message):
+        return
+    a = [x.lower() for x in message.command[1:]]
+    cfg = await gm.get_chat(message.chat.id)
+    put = {}
+    if a and a[0] in ("on", "off"):
+        put["night"] = a[0] == "on"
+        a = a[1:]
+    if len(a) >= 2 and all(x.isdigit() and 0 <= int(x) <= 23 for x in a[:2]) and a[0] != a[1]:
+        put.update(night_from=int(a[0]), night_to=int(a[1]), night=put.get("night", True))
+    if not put:
+        return await message.reply(f"🌙 Night mode: {'🟢 chalu' if cfg.get('night') else '🔴 band'} · {cfg.get('night_from')}:00 se {cfg.get('night_to')}:00 (India time)\n\n"
+                                   "Aise: /nightmode on · /nightmode off · /nightmode 23 7")
+    await gm.set_chat(message.chat.id, **put)
+    cfg = await gm.get_chat(message.chat.id)
+    await gm.log(message.chat.id, "setting", message.from_user, f"night {cfg.get('night')} {cfg.get('night_from')}-{cfg.get('night_to')}", by=message.from_user, title=message.chat.title)
+    await message.reply(f"🌙 Night mode {'🟢 chalu' if cfg.get('night') else '🔴 band'}: roz {cfg.get('night_from')}:00 se {cfg.get('night_to')}:00 tak group band (sirf admin likh sakte hain).")
+
+
+@Client.on_message(filters.command(["setlog", "unsetlog", "logchannel"]) & GROUP)
+async def setlog_cmd(client, message):
+    """Group ke har action ki line ek channel me (ban, mute, warn, gaali, gandi photo…)"""
+    if not await need_admin(client, message):
+        return
+    chat = message.chat.id
+    if message.command[0].lower() == "unsetlog":
+        await gm.set_chat(chat, log_chat=0)
+        return await message.reply("✅ Log channel hata diya.")
+    arg = message.command[1] if len(message.command) > 1 else ""
+    if not arg.lstrip("-").isdigit():
+        cur = (await gm.get_chat(chat)).get("log_chat")
+        return await message.reply((f"🧾 Abhi log channel: <code>{cur}</code>\n\n" if cur else "") +
+                                   "Aise: bot ko apne channel me admin banao, phir yahan /setlog -100xxxxxxxxxx (channel ki ID)")
+    cid = int(arg)
+    try:
+        k = await client.send_message(cid, f"✅ <b>{esc(message.chat.title or '')}</b> ka log ab yahan aayega.")
+    except Exception as e:
+        return await message.reply(f"⚠️ Us channel me message nahi bhej paya ({type(e).__name__}). Bot ko wahan admin banao.")
+    await gm.set_chat(chat, log_chat=cid)
+    del k
+    await message.reply("🧾 Log channel lag gaya. Har action ki line wahan jayegi.")
+
+
+@Client.on_message(filters.command(["top", "topall", "active"]) & GROUP)
+async def top_cmd(client, message):
+    """🏆 Sabse zyada baat karne wale member (is hafte / hamesha)"""
+    week = message.command[0].lower() != "topall" and not (len(message.command) > 1 and message.command[1].lower() in ("all", "sab"))
+    rows = await gm.top_members(message.chat.id, week)
+    if not rows:
+        return await message.reply("Abhi ginti shuru hui hai. Thodi der baad /top dekho.")
+    medal = ["🥇", "🥈", "🥉"]
+
+    lines = [f"{medal[i] if i < 3 else f'{i + 1}.'} <a href=\"tg://user?id={r['uid']}\">{esc(r.get('name') or str(r['uid']))}</a> — {r.get('n', 0)}" for i, r in enumerate(rows)]
+    await message.reply(("🏆 <b>Is hafte ke top members</b>\n\n" if week else "🏆 <b>Hamesha ke top members</b>\n\n") + "\n".join(lines) +
+                        ("\n\nSab samay ka: /topall" if week else ""))
+
+
+@Client.on_message(filters.command(["gban", "ungban", "gbans"]))
+async def gban_cmd(client, message):
+    """🌍 Sirf maalik: kisi spammer ko aapke saare groups se ek saath ban"""
+    if not message.from_user or not is_owner(message.from_user.id):
+        return
+    cmd = message.command[0].lower()
+    if cmd == "gbans":
+        d = await gm.gbans(True)
+        return await message.reply("🌍 <b>Global ban list</b>\n\n" + ("\n".join(f"• <code>{u}</code> {esc(v.get('n') or '')} — {esc(v.get('r') or '')}" for u, v in list(d.items())[:50]) or "khali"))
+    user = message.reply_to_message.from_user if message.reply_to_message and message.reply_to_message.from_user else None
+    arg = message.command[1] if len(message.command) > 1 else ""
+    uid = user.id if user else (int(arg) if arg.lstrip("-").isdigit() else 0)
+    if not uid or is_owner(uid) or uid == bot.id:
+        return await message.reply("Kisi ke message par reply karke /gban wajah, ya /gban user_id wajah")
+    reason = " ".join(message.command[2 if not user else 1:])[:100]
+    if cmd == "ungban":
+        await gm.ungban(uid)
+        done = 0
+        for g in S.group_ids():
+            try:
+                await client.unban_chat_member(g, uid)
+                done += 1
+            except Exception:
+                pass
+            await asyncio.sleep(0.2)
+        return await message.reply(f"✅ <code>{uid}</code> global ban se hata. {done} group me unban.")
+    await gm.gban(uid, reason, user.first_name if user else "")
+    done = 0
+    for g in S.group_ids():
+        try:
+            await client.ban_chat_member(g, uid)
+            done += 1
+            await gm.log(g, "gban", user or type("U", (), {"id": uid, "first_name": ""})(), reason or "global ban", by=message.from_user)
+        except Exception:
+            pass
+        await asyncio.sleep(0.2)
+    if message.reply_to_message:
+        try:
+            await message.reply_to_message.delete()
+        except Exception:
+            pass
+    await message.reply(f"🌍 <code>{uid}</code> global ban: {done} group se ban. Naye group me aaye to bhi ban hoga." + (f"\n📌 {esc(reason)}" if reason else ""))
 
 
 # ══════════════ RULES / WELCOME ══════════════

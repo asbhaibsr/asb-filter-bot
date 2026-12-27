@@ -20,6 +20,7 @@ TOGGLES = [
     ("abuse", "🧠 Gaali pakdo"), ("nsfw", "🔞 Gandi photo / GIF (bot khud)"), ("media", "🖼 Band sticker / GIF"), ("phishing", "🎣 Fraud link / giveaway"), ("antilink", "🔗 Har link band"),
     ("antiflood", "🌊 Flood"), ("antispam", "📢 Repeat spam"), ("stickerflood", "🎭 Sticker spam"), ("antibot", "🤖 Bot rok"),
     ("impersonate", "🕵️ Nakli admin"), ("raid", "🚨 Raid rok"), ("captcha", "🧩 Captcha"), ("welcome", "👋 Welcome"),
+    ("antichannel", "📢 Channel ke naam se rok"), ("cleancmd", "🧹 Command msg saaf"), ("night", "🌙 Night mode"),
     ("welcome_img", "🖼 Welcome photo"), ("goodbye", "👋 Goodbye"), ("clean_service", "🧹 Join msg hatao"), ("nsfw_ai", "🤖 AI photo check"),
 ]
 CYCLE = {
@@ -31,6 +32,8 @@ CYCLE = {
     "media_action": (["mute", "warn", "ban"], str, "🖼 Band media par"),
     "captcha_min": ([1, 3, 5, 10], lambda v: f"{v} min", "🧩 Captcha time"),
     "newbie_min": ([0, 10, 60, 1440], lambda v: "band" if not v else f"{span(v * 60)}", "🐣 Naye member: link / media rok"),
+    "night_from": ([20, 21, 22, 23, 0, 1], lambda v: f"{int(v):02d}:00", "🌙 Night shuru"),
+    "night_to": ([5, 6, 7, 8, 9], lambda v: f"{int(v):02d}:00", "☀️ Night khatam"),
     "lang": (["hi", "en"], lambda v: "Hinglish" if v == "hi" else "English", "🌐 Bhasha"),
 }
 

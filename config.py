@@ -28,7 +28,10 @@ OWNER_USERNAME = env("OWNER_USERNAME", "asbhaibsr").lstrip("@")
 
 # ── Channel / group ──
 LOG_CHANNEL = _int("LOG_CHANNEL", -1003099940809)      # naye user, backup, status
-GROUP_ID = _int("GROUP_ID", -1005975987317)            # aapka apna group (hamesha chalu)
+GROUP_ID = _int("GROUP_ID", -1004474565575)            # aapka main group (hamesha chalu, bot isi ka link deta hai)
+# Aapke apne group: hamesha chalu, bina "Haan" button ke. Koyeb me EXTRA_GROUPS="-100…,-100…" se aur jod sakte ho.
+OWN_GROUPS = list(dict.fromkeys([GROUP_ID, -1004474565575, -1005975987317] +
+                                [int(x) for x in env("EXTRA_GROUPS", "").replace(",", " ").split() if x.lstrip("-").isdigit()]))
 CHANNEL_LINK = env("CHANNEL_LINK", "https://t.me/asbhai_bsr")
 
 # ── MongoDB (purani wali hi, purana data chhua nahi jata) ──

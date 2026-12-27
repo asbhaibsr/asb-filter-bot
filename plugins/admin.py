@@ -185,7 +185,7 @@ async def admin_btn(client, q):
             except Exception:
                 pass
         else:
-            if gid == config.GROUP_ID:
+            if S.own_group(gid):
                 return await q.answer("Ye aapka apna group hai, hamesha chalu rehta hai.", show_alert=True)
             await S.disapprove(gid)
             await q.answer("⛔ Band")
